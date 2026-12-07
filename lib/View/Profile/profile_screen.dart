@@ -1,0 +1,66 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../Repository/profile_reels_repository.dart';
+import 'widgets/profile_actions_row.dart';
+import 'widgets/profile_bio.dart';
+import 'widgets/profile_content_tabs.dart';
+import 'widgets/profile_dashboard_card.dart';
+import 'widgets/profile_reels_grid.dart';
+import 'widgets/profile_summary.dart';
+import 'widgets/profile_top_bar.dart';
+
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key, this.demoNote = 'Unpopular opinion...'});
+
+  final String? demoNote;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.white,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: Color(0xFFF6F8FC),
+        body: ColoredBox(
+          color: Colors.white,
+          child: SafeArea(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const ProfileTopBar(displayName: 'regitmatrix'),
+                  const SizedBox(height: 9),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16.w),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ProfileSummary(
+                          displayName: 'REGIT',
+                          posts: '4',
+                          followers: '2,417',
+                          following: '8',
+                          note: demoNote,
+                        ),
+                        const ProfileBio(),
+                        const ProfileDashboardCard(),
+                        const ProfileActionsRow(),
+                      ],
+                    ),
+                  ),
+                  const ProfileContentTabs(),
+                  const ProfileReelsGrid(reels: demoProfileReels),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

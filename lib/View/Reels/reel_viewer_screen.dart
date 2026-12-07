@@ -268,15 +268,19 @@ class _ActionRail extends StatelessWidget {
     final lineHeight =
         MediaQuery.textScalerOf(context).scale(metricStyle.fontSize!) *
         metricStyle.height!;
-    final artworkSize = 34.r;
     const menuHeight = 24.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final artworkSize = math.min(34.r, constraints.maxHeight * 0.2);
+        final artworkInset = math.min(8.0, constraints.maxHeight * 0.05);
         // Remove discretionary space before reducing glyph sizes. A very short
         // viewport can scroll the rail without obscuring the Back button.
         final fixedHeight =
-            entries.length * (lineHeight + 4) + menuHeight + artworkSize + 8;
+            entries.length * (lineHeight + 4) +
+            menuHeight +
+            artworkSize +
+            artworkInset;
         final iconSize =
             ((constraints.maxHeight - fixedHeight) / entries.length).clamp(
               16.r,
@@ -287,42 +291,50 @@ class _ActionRail extends StatelessWidget {
                     (entries.length + 1))
                 .clamp(0.0, 13.0);
 
-        return SingleChildScrollView(
-          primary: false,
-          reverse: true,
-          child: Column(
-            children: [
-              for (final (label, asset, count) in entries) ...[
-                Semantics(
-                  label: '$label, ${formatReelMetric(count)}',
-                  excludeSemantics: true,
+        return Column(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: SingleChildScrollView(
+                  primary: false,
                   child: Column(
                     children: [
-                      _ViewerGlyph(asset, size: iconSize),
-                      const SizedBox(height: 3),
-                      Text(
-                        formatReelMetric(count),
-                        style: metricStyle,
-                        textAlign: TextAlign.center,
+                      for (final (label, asset, count) in entries) ...[
+                        Semantics(
+                          label: '$label, ${formatReelMetric(count)}',
+                          excludeSemantics: true,
+                          child: Column(
+                            children: [
+                              _ViewerGlyph(asset, size: iconSize),
+                              const SizedBox(height: 3),
+                              Text(
+                                formatReelMetric(count),
+                                style: metricStyle,
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(height: gap),
+                      ],
+                      SizedBox(
+                        height: menuHeight,
+                        child: Center(
+                          child: Semantics(
+                            label: 'More options',
+                            child: _ViewerGlyph('08_menu.png', size: 20.r),
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-                SizedBox(height: gap),
-              ],
-              SizedBox(
-                height: menuHeight,
-                child: Center(
-                  child: Semantics(
-                    label: 'More options',
-                    child: _ViewerGlyph('08_menu.png', size: 20.r),
-                  ),
-                ),
               ),
-              SizedBox(height: gap + 8),
-              _AudioArtwork(asset: reel.artworkAsset, size: artworkSize),
-            ],
-          ),
+            ),
+            SizedBox(height: gap + artworkInset),
+            _AudioArtwork(asset: reel.artworkAsset, size: artworkSize),
+          ],
         );
       },
     );

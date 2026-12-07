@@ -95,6 +95,10 @@ void main() {
         lessThanOrEqualTo(height - 20),
       );
       expect(find.text('9,152'), findsOneWidget);
+      expect(
+        tester.getRect(find.text('9,152')).top,
+        greaterThanOrEqualTo(tester.getRect(back).bottom),
+      );
       expect(find.text('26'), findsOneWidget);
       expect(find.text('64'), findsOneWidget);
       expect(find.text('2,388'), findsOneWidget);

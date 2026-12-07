@@ -87,4 +87,27 @@ abstract final class AppTypography {
     fontSize: 11.5,
     color: const Color(0xFF626262),
   );
+
+  static final reelViewerTitle = profileDisplayName.copyWith(
+    fontSize: 18,
+    color: Colors.white,
+  );
+
+  static final reelViewerAuthor = profileDisplayName.copyWith(
+    color: Colors.white,
+  );
+
+  static final reelViewerCaption = profileStatLabel.copyWith(
+    fontSize: 14,
+    color: Colors.white,
+  );
+
+  static final reelViewerSecondary = profileReelViewCount.copyWith(
+    color: const Color(0xFFE2DDEC),
+  );
+
+  static final reelViewerAction = profileDisplayName.copyWith(
+    fontSize: 13,
+    color: Colors.white,
+  );
 }

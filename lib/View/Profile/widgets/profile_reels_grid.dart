@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../Models/reel.dart';
 import '../../../Res/app_typography.dart';
+import '../../../Res/reel_formatters.dart';
 
 class ProfileReelsGrid extends StatelessWidget {
   const ProfileReelsGrid({super.key, required this.reels, this.onReelTap});
@@ -101,7 +102,7 @@ class _ReelTile extends StatelessWidget {
                       SizedBox(width: 4.w),
                       Flexible(
                         child: Text(
-                          _formatViewCount(reel.viewCount),
+                          formatReelViews(reel.viewCount),
                           style: AppTypography.profileReelViewCount,
                         ),
                       ),
@@ -115,14 +116,4 @@ class _ReelTile extends StatelessWidget {
       ),
     );
   }
-}
-
-String _formatViewCount(int count) {
-  if (count < 1000) return count.toString();
-
-  final (divisor, suffix) = count >= 1000000 ? (1000000, 'M') : (1000, 'K');
-  final rounded = (count / divisor).toStringAsFixed(1);
-  return rounded.endsWith('.0')
-      ? '${rounded.substring(0, rounded.length - 2)}$suffix'
-      : '$rounded$suffix';
 }

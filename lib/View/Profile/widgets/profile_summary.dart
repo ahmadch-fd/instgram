@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../Res/app_typography.dart';
+import 'profile_avatar.dart';
 
 class ProfileSummary extends StatelessWidget {
   const ProfileSummary({
@@ -38,7 +39,7 @@ class ProfileSummary extends StatelessWidget {
               16.w,
               (constraints.maxWidth - photoSize) * 0.06,
             );
-            final photo = _buildAvatar(context, photoSize);
+            final photo = _buildAvatar(photoSize);
 
             return Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -77,9 +78,7 @@ class ProfileSummary extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatar(BuildContext context, double size) {
-    final colors = Theme.of(context).colorScheme;
-    final photo = avatar;
+  Widget _buildAvatar(double size) {
     final badgeSize = math.min(22.r, size / 2);
 
     return SizedBox.square(
@@ -87,25 +86,7 @@ class ProfileSummary extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ClipOval(
-            child: photo != null
-                ? Image(
-                    image: photo,
-                    fit: BoxFit.cover,
-                    semanticLabel: 'Profile photo',
-                  )
-                : ColoredBox(
-                    color: colors.surfaceContainerHighest,
-                    child: Center(
-                      child: Icon(
-                        Icons.person_outline,
-                        color: colors.onSurfaceVariant,
-                        size: size * 0.44,
-                        semanticLabel: 'Profile photo placeholder',
-                      ),
-                    ),
-                  ),
-          ),
+          ProfileAvatar(size: size, photo: avatar),
           Positioned(
             right: 0,
             bottom: 0,

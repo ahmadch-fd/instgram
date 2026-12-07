@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../Repository/profile_reels_repository.dart';
+import '../Reels/reel_viewer_screen.dart';
 import 'widgets/profile_actions_row.dart';
 import 'widgets/profile_bio.dart';
 import 'widgets/profile_content_tabs.dart';
@@ -33,7 +34,7 @@ class ProfileScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const ProfileTopBar(displayName: 'regitmatrix'),
+                  const ProfileTopBar(displayName: demoProfileUsername),
                   const SizedBox(height: 9),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16.w),
@@ -54,7 +55,14 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                   const ProfileContentTabs(),
-                  const ProfileReelsGrid(reels: demoProfileReels),
+                  ProfileReelsGrid(
+                    reels: demoProfileReels,
+                    onReelTap: (reel) => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ReelViewerScreen(reel: reel),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),

@@ -2,7 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../Models/dashboard_summary.dart';
+import '../../Repository/dashboard_summary_repository.dart';
 import '../../Repository/profile_reels_repository.dart';
+import '../Dashboard/dashboard_screen.dart';
 import '../Reels/reel_viewer_screen.dart';
 import 'widgets/profile_actions_row.dart';
 import 'widgets/profile_bio.dart';
@@ -13,12 +16,19 @@ import 'widgets/profile_summary.dart';
 import 'widgets/profile_top_bar.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key, this.demoNote = 'Unpopular opinion...'});
+  const ProfileScreen({
+    super.key,
+    this.demoNote = 'Unpopular opinion...',
+    this.summaryRepository,
+  });
 
   final String? demoNote;
+  final DashboardSummaryRepository? summaryRepository;
 
   @override
   Widget build(BuildContext context) {
+    final dashboardRepository =
+        summaryRepository ?? DashboardSummaryRepository.demo();
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.white,
@@ -49,7 +59,18 @@ class ProfileScreen extends StatelessWidget {
                           note: demoNote,
                         ),
                         const ProfileBio(),
-                        const ProfileDashboardCard(),
+                        ProfileDashboardCard(
+                          viewsLast30Days: dashboardRepository
+                              .summaryFor(DashboardSummaryPeriod.thirtyDays)
+                              ?.views,
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => DashboardScreen(
+                                summaryRepository: dashboardRepository,
+                              ),
+                            ),
+                          ),
+                        ),
                         const ProfileActionsRow(),
                       ],
                     ),

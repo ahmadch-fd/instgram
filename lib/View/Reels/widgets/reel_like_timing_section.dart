@@ -1,0 +1,451 @@
+import 'dart:math' as math;
+
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../Models/reel.dart';
+import '../../../Res/app_typography.dart';
+import '../reel_viewer_screen.dart';
+import 'reel_insights_section_heading.dart';
+
+class ReelLikeTimingSection extends StatelessWidget {
+  const ReelLikeTimingSection({super.key, required this.reel});
+
+  final Reel reel;
+
+  @override
+  Widget build(BuildContext context) {
+    final series = reel.insights.likeTimingSeries;
+    final durationSeconds = reel.durationSeconds;
+    final hasData =
+        series != null &&
+        series.points.isNotEmpty &&
+        durationSeconds != null &&
+        durationSeconds > 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const ReelInsightsSectionHeading('When people liked your reel'),
+        SizedBox(height: 16.w),
+        Center(
+          child: Semantics(
+            button: true,
+            label: 'Play reel preview',
+            child: SizedBox(
+              key: const ValueKey('reel-like-timing-preview'),
+              width: 100.w,
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Material(
+                  color: const Color(0xFFF2F3F6),
+                  borderRadius: BorderRadius.circular(8.r),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ReelViewerScreen(reel: reel),
+                      ),
+                    ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.network(
+                          reel.thumbnailUrl,
+                          key: ValueKey(
+                            'reel-like-timing-preview-image-${reel.id}',
+                          ),
+                          fit: BoxFit.cover,
+                          excludeFromSemantics: true,
+                          frameBuilder: (context, image, frame, _) =>
+                              frame == null
+                              ? const ColoredBox(color: Color(0xFFF2F3F6))
+                              : image,
+                          errorBuilder: (_, _, _) =>
+                              const ColoredBox(color: Color(0xFFF2F3F6)),
+                        ),
+                        const ColoredBox(color: Color(0x26000000)),
+                        const Center(
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 28,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(height: 16.w),
+        if (hasData) ...[
+          ReelLikeTimingChart(
+            key: ValueKey(('reel-like-timing-chart', reel.id)),
+            points: series.points,
+            durationSeconds: durationSeconds,
+          ),
+        ] else
+          Text(
+            'Like timing data is not available for this reel.',
+            style: AppTypography.reelSummaryLabel,
+          ),
+      ],
+    );
+  }
+}
+
+class ReelLikeTimingChart extends StatefulWidget {
+  const ReelLikeTimingChart({
+    super.key,
+    required this.points,
+    required this.durationSeconds,
+  });
+
+  static const accentColor = AppTypography.reelChartAccentColor;
+  static const gridlineColor = Color(0xFFE8EBEF);
+
+  final List<ReelLikeTimingPoint> points;
+  final int durationSeconds;
+
+  @override
+  State<ReelLikeTimingChart> createState() => _ReelLikeTimingChartState();
+}
+
+class _ReelLikeTimingChartState extends State<ReelLikeTimingChart> {
+  ReelLikeTimingPoint? _highlight;
+
+  @override
+  void didUpdateWidget(covariant ReelLikeTimingChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.points != widget.points ||
+        oldWidget.durationSeconds != widget.durationSeconds) {
+      _highlight = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final points =
+        widget.points
+            .where(
+              (point) =>
+                  point.elapsedSeconds.isFinite &&
+                  point.elapsedSeconds >= 0 &&
+                  point.elapsedSeconds <= widget.durationSeconds &&
+                  point.percentage.isFinite &&
+                  point.percentage >= 0,
+            )
+            .toList()
+          ..sort(
+            (first, second) =>
+                first.elapsedSeconds.compareTo(second.elapsedSeconds),
+          );
+    if (points.isEmpty) {
+      return Text(
+        'Like timing data is not available for this reel.',
+        style: AppTypography.reelSummaryLabel,
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final layout = _LikeTimingChartLayout(
+          context,
+          width: constraints.maxWidth,
+          durationSeconds: widget.durationSeconds,
+          points: points,
+        );
+        final highlighted = _highlight;
+
+        void selectAt(double plotX) {
+          final elapsed = (plotX / layout.plot.width * widget.durationSeconds)
+              .clamp(0, widget.durationSeconds)
+              .toDouble();
+          final nearest = points.reduce((best, candidate) {
+            return (candidate.elapsedSeconds - elapsed).abs() <
+                    (best.elapsedSeconds - elapsed).abs()
+                ? candidate
+                : best;
+          });
+          if (_highlight != nearest) setState(() => _highlight = nearest);
+        }
+
+        final tooltip = highlighted == null
+            ? null
+            : '${_formatElapsed(highlighted.elapsedSeconds)} · '
+                  '${_formatPercentage(highlighted.percentage)}';
+        var tooltipWidth = 0.0;
+        var tooltipLeft = 0.0;
+        var tooltipTop = 0.0;
+        if (tooltip != null) {
+          final style = AppTypography.reelSummaryLabel.copyWith(
+            color: const Color(0xFF171717),
+          );
+          final painter = TextPainter(
+            text: TextSpan(text: tooltip, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout(maxWidth: math.max(0, layout.plot.width - 12));
+          tooltipWidth = math.min(layout.plot.width, painter.width + 20);
+          tooltipLeft =
+              (layout.x(highlighted!.elapsedSeconds) - tooltipWidth / 2)
+                  .clamp(layout.plot.left, layout.plot.right - tooltipWidth)
+                  .toDouble();
+          tooltipTop = math.max(
+            0,
+            layout.y(highlighted.percentage) - painter.height - 18,
+          );
+          painter.dispose();
+        }
+
+        return SizedBox(
+          key: const ValueKey('reel-like-timing-chart'),
+          width: layout.width,
+          height: _LikeTimingChartLayout.height,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _LikeTimingPainter(layout, points, highlighted),
+                ),
+              ),
+              Positioned.fromRect(
+                rect: layout.plot,
+                child: Semantics(
+                  container: true,
+                  label: 'Like timing chart',
+                  child: GestureDetector(
+                    key: const ValueKey('reel-like-timing-plot'),
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (details) => selectAt(details.localPosition.dx),
+                    onHorizontalDragStart: (details) =>
+                        selectAt(details.localPosition.dx),
+                    onHorizontalDragUpdate: (details) =>
+                        selectAt(details.localPosition.dx),
+                    onLongPressStart: (details) =>
+                        selectAt(details.localPosition.dx),
+                    onLongPressMoveUpdate: (details) =>
+                        selectAt(details.localPosition.dx),
+                  ),
+                ),
+              ),
+              if (tooltip != null)
+                Positioned(
+                  key: const ValueKey('reel-like-timing-tooltip'),
+                  left: tooltipLeft,
+                  top: tooltipTop,
+                  width: tooltipWidth,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x1F000000),
+                            blurRadius: 12,
+                            offset: Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Semantics(
+                          liveRegion: true,
+                          label:
+                              '${_formatPercentage(highlighted!.percentage)} '
+                              'at ${_formatElapsed(highlighted.elapsedSeconds)}',
+                          child: Text(
+                            tooltip,
+                            textAlign: TextAlign.center,
+                            style: AppTypography.reelSummaryLabel.copyWith(
+                              color: const Color(0xFF171717),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _LikeTimingChartLayout {
+  _LikeTimingChartLayout(
+    BuildContext context, {
+    required this.width,
+    required this.durationSeconds,
+    required List<ReelLikeTimingPoint> points,
+  }) : textDirection = Directionality.of(context),
+       textScaler = MediaQuery.textScalerOf(context),
+       labelStyle = AppTypography.reelSummaryLabel.copyWith(
+         fontSize: 12,
+         fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+       ) {
+    final maximum = points.map((point) => point.percentage).reduce(math.max);
+    final interval = _tickInterval(maximum);
+    topValue = maximum == 0 ? 1 : (maximum / interval).ceil() * interval;
+    ticks = [
+      for (
+        var value = 0.0;
+        value <= topValue + interval * 0.001;
+        value += interval
+      )
+        value,
+    ];
+    final widestLabel = ticks
+        .map((value) => measure(_formatPercentage(value)).width)
+        .reduce(math.max);
+    final labelHeight = measure('100%').height;
+    plot = Rect.fromLTRB(
+      widestLabel + 9,
+      labelHeight / 2 + 5,
+      width - 4,
+      height - labelHeight - 15,
+    );
+  }
+
+  static const height = 190.0;
+
+  final double width;
+  final int durationSeconds;
+  final TextDirection textDirection;
+  final TextScaler textScaler;
+  final TextStyle labelStyle;
+  late final double topValue;
+  late final List<double> ticks;
+  late final Rect plot;
+
+  double x(double seconds) =>
+      plot.left + plot.width * seconds / durationSeconds;
+
+  double y(double percentage) =>
+      plot.bottom - plot.height * percentage / topValue;
+
+  TextPainter measure(String text) => TextPainter(
+    text: TextSpan(text: text, style: labelStyle),
+    textDirection: textDirection,
+    textScaler: textScaler,
+    maxLines: 1,
+  )..layout();
+}
+
+class _LikeTimingPainter extends CustomPainter {
+  const _LikeTimingPainter(this.layout, this.points, this.highlighted);
+
+  final _LikeTimingChartLayout layout;
+  final List<ReelLikeTimingPoint> points;
+  final ReelLikeTimingPoint? highlighted;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grid = Paint()
+      ..color = ReelLikeTimingChart.gridlineColor
+      ..strokeWidth = 1;
+    for (final percentage in layout.ticks) {
+      final y = layout.y(percentage);
+      canvas.drawLine(
+        Offset(layout.plot.left, y),
+        Offset(layout.plot.right, y),
+        grid,
+      );
+      final label = layout.measure(_formatPercentage(percentage));
+      label.paint(canvas, Offset(0, y - label.height / 2));
+      label.dispose();
+    }
+
+    final start = layout.measure('0:00');
+    start.paint(canvas, Offset(layout.plot.left, layout.plot.bottom + 6));
+    start.dispose();
+    final end = layout.measure(
+      _formatElapsed(layout.durationSeconds.toDouble()),
+    );
+    end.paint(
+      canvas,
+      Offset(layout.plot.right - end.width, layout.plot.bottom + 6),
+    );
+    end.dispose();
+
+    final line = Paint()
+      ..color = ReelLikeTimingChart.accentColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path()
+      ..moveTo(
+        layout.x(points.first.elapsedSeconds),
+        layout.y(points.first.percentage),
+      );
+    for (final point in points.skip(1)) {
+      path.lineTo(layout.x(point.elapsedSeconds), layout.y(point.percentage));
+    }
+    canvas.drawPath(path, line);
+
+    if (highlighted case final selected?) {
+      final markerX = layout.x(selected.elapsedSeconds);
+      final markerY = layout.y(selected.percentage);
+      final marker = Paint()
+        ..color = const Color(0xFF8F96A0)
+        ..strokeWidth = 1.5;
+      for (var y = layout.plot.top; y < markerY; y += 7) {
+        canvas.drawLine(
+          Offset(markerX, y),
+          Offset(markerX, math.min(y + 4, markerY)),
+          marker,
+        );
+      }
+      canvas.drawCircle(
+        Offset(markerX, markerY),
+        4,
+        Paint()..color = ReelLikeTimingChart.accentColor,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LikeTimingPainter oldDelegate) =>
+      oldDelegate.layout.width != layout.width ||
+      oldDelegate.layout.textScaler != layout.textScaler ||
+      oldDelegate.layout.durationSeconds != layout.durationSeconds ||
+      oldDelegate.points != points ||
+      oldDelegate.highlighted != highlighted;
+}
+
+double _tickInterval(double maximum) {
+  if (maximum <= 0) return 0.25;
+  final raw = maximum / 4;
+  final magnitude = math
+      .pow(10, (math.log(raw) / math.ln10).floor())
+      .toDouble();
+  for (final factor in [1.0, 2.0, 2.5, 5.0, 10.0]) {
+    final interval = factor * magnitude;
+    if (raw <= interval) return interval;
+  }
+  return 10 * magnitude;
+}
+
+String _formatPercentage(double percentage) {
+  final rounded = percentage.roundToDouble();
+  return percentage == rounded
+      ? '${rounded.toInt()}%'
+      : '${percentage.toStringAsFixed(1)}%';
+}
+
+String _formatElapsed(double seconds) {
+  final wholeSeconds = seconds.round();
+  final minutes = wholeSeconds ~/ 60;
+  final remainder = wholeSeconds % 60;
+  return '$minutes:${remainder.toString().padLeft(2, '0')}';
+}

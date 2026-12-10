@@ -1,6 +1,14 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:instagram/Models/dashboard_summary.dart';
+import 'package:instagram/Repository/dashboard_summary_repository.dart';
+import 'package:instagram/Repository/profile_reels_repository.dart';
+import 'package:instagram/Res/reel_formatters.dart';
+import 'package:instagram/View/Dashboard/dashboard_screen.dart';
+import 'package:instagram/View/Profile/profile_screen.dart';
 import 'package:instagram/View/Profile/widgets/profile_actions_row.dart';
 import 'package:instagram/View/Profile/widgets/profile_bio.dart';
 import 'package:instagram/View/Profile/widgets/profile_content_tabs.dart';
@@ -12,6 +20,270 @@ import 'package:instagram/main.dart' as app;
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  for (final (width, scale) in [
+    (320.0, 1.0),
+    (390.0, 1.0),
+    (320.0, 2.0),
+    (390.0, 2.0),
+    (800.0, 1.0),
+  ]) {
+    testWidgets(
+      'Dashboard tabs at ${width.toInt()}dp and ${(scale * 100).toInt()}% text',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 844);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        await openDashboard(tester);
+        final tabBar = find.byType(TabBar);
+        final pageView = find.byType(TabBarView);
+        final tabs = tester.widget<TabBar>(tabBar);
+        final controller = tabs.controller!;
+        expect(controller.index, 0);
+        expect(tabs.tabs.length, 4);
+        expect(tabs.indicatorSize, TabBarIndicatorSize.tab);
+        expect(tabs.indicator, isA<UnderlineTabIndicator>());
+        expect(tabs.labelColor, const Color(0xFF171717));
+        expect(tabs.unselectedLabelColor, const Color(0xFF73777F));
+        expect(
+          tester.widget<TabBarView>(pageView).controller,
+          same(controller),
+        );
+        expect(tester.getSize(pageView).height, greaterThan(0));
+        if (width == 320 || scale == 2) {
+          expect(tabs.isScrollable, isTrue);
+        }
+        if (width == 800 && scale == 1) {
+          expect(tabs.isScrollable, isFalse);
+        }
+
+        final semantics = tester.ensureSemantics();
+        const labels = ['Home', 'Performance', 'Content', 'Audience'];
+        for (final (index, label) in labels.indexed) {
+          final tab = find.text(label);
+          await tester.ensureVisible(tab);
+          await tester.pumpAndSettle();
+          final tabRect = tester.getRect(tab);
+          final barRect = tester.getRect(tabBar);
+          expect(tabRect.left, greaterThanOrEqualTo(barRect.left - 0.01));
+          expect(tabRect.right, lessThanOrEqualTo(barRect.right + 0.01));
+          await tester.tap(tab);
+          await tester.pumpAndSettle();
+          expect(controller.index, index);
+          expect(tester.widget<TabBar>(tabBar).controller, same(controller));
+          expect(
+            tester.getSemantics(tab).flagsCollection.isSelected,
+            Tristate.isTrue,
+          );
+          expect(
+            find.byKey(PageStorageKey('dashboard-${label.toLowerCase()}')),
+            findsOneWidget,
+          );
+        }
+
+        final resizedWidth = width == 320 ? 390.0 : 320.0;
+        tester.view.physicalSize = Size(resizedWidth, 844);
+        await tester.pumpAndSettle();
+        expect(tester.widget<TabBar>(tabBar).controller, same(controller));
+        expect(controller.index, 3);
+        expect(
+          tester.getSemantics(find.text('Audience')).flagsCollection.isSelected,
+          Tristate.isTrue,
+        );
+        expect(tester.takeException(), isNull);
+        semantics.dispose();
+      },
+    );
+  }
+
+  testWidgets('Dashboard page swipes synchronize tabs and indicator', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await openDashboard(tester);
+    final tabBar = find.byType(TabBar);
+    final pageView = find.byType(TabBarView);
+    final controller = tester.widget<TabBar>(tabBar).controller!;
+    final semantics = tester.ensureSemantics();
+
+    Future<void> expectSelected(String label, int index) async {
+      expect(controller.index, index);
+      expect(
+        tester.getSemantics(find.text(label)).flagsCollection.isSelected,
+        Tristate.isTrue,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<TabBar>(tabBar).controller, same(controller));
+    }
+
+    await tester.drag(pageView, const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    await expectSelected('Performance', 1);
+    await tester.drag(pageView, const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    await expectSelected('Content', 2);
+    await tester.drag(pageView, const Offset(300, 0));
+    await tester.pumpAndSettle();
+    await expectSelected('Performance', 1);
+    await tester.drag(pageView, const Offset(300, 0));
+    await tester.pumpAndSettle();
+    await expectSelected('Home', 0);
+
+    final header = tester.getRect(find.byType(DashboardHeader));
+    for (final (label, index) in [
+      ('Performance', 1),
+      ('Content', 2),
+      ('Audience', 3),
+    ]) {
+      await tester.drag(pageView, const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      await expectSelected(label, index);
+    }
+    for (final (label, index) in [
+      ('Content', 2),
+      ('Performance', 1),
+      ('Home', 0),
+    ]) {
+      await tester.drag(pageView, const Offset(300, 0));
+      await tester.pumpAndSettle();
+      await expectSelected(label, index);
+    }
+    expect(tester.getRect(find.byType(DashboardHeader)).top, header.top);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
+  for (final (width, scale) in [
+    (320.0, 1.0),
+    (390.0, 1.0),
+    (320.0, 2.0),
+    (390.0, 2.0),
+  ]) {
+    testWidgets(
+      'Dashboard navigation at ${width.toInt()}dp and ${(scale * 100).toInt()}% text',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 540);
+        tester.view.padding = const FakeViewPadding(top: 24);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        app.main();
+        await tester.pumpAndSettle();
+
+        final card = find.byType(ProfileDashboardCard);
+        final scrollable = find
+            .descendant(
+              of: find.byType(SingleChildScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final position = tester.state<ScrollableState>(scrollable).position;
+        position.jumpTo(80);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(card);
+        await tester.pumpAndSettle();
+        final profileOffset = position.pixels;
+        expect(profileOffset, greaterThan(0));
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+
+        final dashboard = find.byType(DashboardScreen);
+        final toolbar = find.byType(DashboardHeader);
+        final title = find.text('Your dashboard');
+        expect(dashboard, findsOneWidget);
+        expect(tester.getTopLeft(toolbar).dy, 24);
+        final toolbarSize = tester.getSize(toolbar);
+        expect(toolbarSize.height, greaterThanOrEqualTo(56));
+        if (scale == 2) expect(toolbarSize.height, greaterThan(56));
+        expect(
+          tester.getSize(find.byKey(const ValueKey('dashboard-back-slot'))),
+          const Size(48, 48),
+        );
+        expect(
+          tester.getSize(find.byKey(const ValueKey('dashboard-share-slot'))),
+          const Size(48, 48),
+        );
+        expect(
+          tester.getSize(find.byKey(const ValueKey('dashboard-info-slot'))),
+          const Size(48, 48),
+        );
+
+        final backSlot = tester.getRect(
+          find.byKey(const ValueKey('dashboard-back-slot')),
+        );
+        final shareSlot = tester.getRect(
+          find.byKey(const ValueKey('dashboard-share-slot')),
+        );
+        final infoSlot = tester.getRect(
+          find.byKey(const ValueKey('dashboard-info-slot')),
+        );
+        final titleBounds = tester.getRect(title);
+        expect(titleBounds.left, greaterThanOrEqualTo(backSlot.right));
+        expect(titleBounds.right, lessThanOrEqualTo(shareSlot.left));
+        expect(shareSlot.right, closeTo(infoSlot.left, 0.01));
+        final titleParagraph = tester.renderObject<RenderParagraph>(title);
+        expect(titleParagraph.text.style?.fontFamily, 'Roboto');
+        expect(titleParagraph.text.style?.fontSize, 20);
+        expect(titleParagraph.text.style?.fontWeight, FontWeight.w600);
+        expect(titleParagraph.text.style?.color, const Color(0xFF171717));
+        expect(titleParagraph.textScaler.scale(20), closeTo(20 * scale, 0.001));
+        final infoAsset = find.descendant(
+          of: toolbar,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Image &&
+                widget.image is AssetImage &&
+                (widget.image as AssetImage).assetName == 'assets/images/reels_screen/White Information Icon Circle.png',
+          ),
+        );
+        expect(infoAsset, findsOneWidget);
+        final infoImage = tester.widget<Image>(infoAsset);
+        expect(infoImage.color, const Color(0xFF171717));
+        expect(infoImage.colorBlendMode, BlendMode.srcIn);
+        final infoImageSize = tester.getSize(infoAsset);
+        final visibleCircleWidth = infoImageSize.width * 796 / 1262;
+        final visibleCircleHeight = infoImageSize.height * 816 / 1246;
+        expect(
+          (visibleCircleWidth + visibleCircleHeight) / 2,
+          closeTo(26, 0.01),
+        );
+        final infoImageRect = tester.getRect(infoAsset);
+        expect(infoImageRect.center.dx, closeTo(infoSlot.center.dx, 0.01));
+        expect(infoImageRect.center.dy, closeTo(infoSlot.center.dy, 0.01));
+        expect(
+          infoImageRect.center.dy,
+          closeTo(tester.getRect(find.byIcon(Icons.ios_share)).center.dy, 0.01),
+        );
+        expect(find.byIcon(Icons.ios_share), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(DashboardScreen), findsNothing);
+        expect(position.pixels, closeTo(profileOffset, 0.001));
+
+        await tester.ensureVisible(card);
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(find.byType(DashboardScreen), findsNothing);
+        expect(position.pixels, closeTo(profileOffset, 0.001));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final width in [320.0, 390.0]) {
     testWidgets(
       'Shows the grouped preview below a single safe-area inset at $width',
@@ -193,10 +465,14 @@ void main() {
         (find.text('#gtavi #ai'), 15.5, FontWeight.w400),
         (find.text('Add banners'), 13, FontWeight.w500),
         (find.text('Your dashboard'), 16, FontWeight.w500),
-        (find.text('New tools are now available.'), 14, FontWeight.w400),
+        (find.text('1.9M views in the last 30 days.'), 14, FontWeight.w400),
         (find.text('Edit profile'), 14.5, FontWeight.w500),
         (find.text('Share profile'), 14.5, FontWeight.w500),
-        (find.text('805K'), 12, FontWeight.w400),
+        (
+          find.text(formatReelViews(demoProfileReels.first.viewCount)),
+          12,
+          FontWeight.w400,
+        ),
         (find.text('Sample reels'), 11.5, FontWeight.w400),
       ]) {
         final paragraph = tester.renderObject<RenderParagraph>(finder);
@@ -325,6 +601,58 @@ void main() {
       );
     }
   }
+  testWidgets('Profile dashboard subtitle always uses the 30-day views total', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final repository = DashboardSummaryRepository({
+      DashboardSummaryPeriod.sevenDays: const DashboardSummary(views: 616420),
+      DashboardSummaryPeriod.thirtyDays: const DashboardSummary(views: 3200000),
+    });
+    await tester.pumpWidget(
+      ScreenUtilInit(
+        designSize: const Size(390, 844),
+        minTextAdapt: true,
+        splitScreenMode: true,
+        builder: (_, _) =>
+            MaterialApp(home: ProfileScreen(summaryRepository: repository)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    const subtitle = '3.2M views in the last 30 days.';
+    expect(find.text(subtitle), findsOneWidget);
+
+    final card = find.byType(ProfileDashboardCard);
+    await tester.ensureVisible(card);
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('30 days').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('7 days'));
+    await tester.pumpAndSettle();
+    expect(find.text('616,420'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text(subtitle), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Future<void> openDashboard(WidgetTester tester) async {
+  app.main();
+  await tester.pumpAndSettle();
+  final card = find.byType(ProfileDashboardCard);
+  await tester.ensureVisible(card);
+  await tester.pumpAndSettle();
+  await tester.tap(card);
+  await tester.pumpAndSettle();
 }
 
 Finder assetSlot(String label) => find

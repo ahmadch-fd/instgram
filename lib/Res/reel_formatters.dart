@@ -8,7 +8,9 @@ String formatReelViews(int count) {
       : '$rounded$suffix';
 }
 
-String formatReelMetric(int count) => count.toString().replaceAllMapped(
-  RegExp(r'(\d)(?=(\d{3})+$)'),
-  (match) => '${match[1]},',
-);
+String formatReelMetric(int? count) => count == null
+    ? '—'
+    : count.toString().replaceAllMapped(
+        RegExp(r'(\d)(?=(\d{3})+$)'),
+        (match) => '${match[1]},',
+      );

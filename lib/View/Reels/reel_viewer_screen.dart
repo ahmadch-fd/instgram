@@ -8,6 +8,8 @@ import '../../Models/reel.dart';
 import '../../Res/app_typography.dart';
 import '../../Res/reel_formatters.dart';
 import '../Profile/widgets/profile_avatar.dart';
+import 'reel_insights_screen.dart';
+import 'widgets/reel_asset_icon.dart';
 
 class ReelViewerScreen extends StatelessWidget {
   const ReelViewerScreen({super.key, required this.reel});
@@ -48,7 +50,7 @@ class _ReelMedia extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final metricFont = AppTypography.profileReelViewCount.fontSize!;
+    final metricFont = AppTypography.reelViewerMetric.fontSize!;
     final scaledMetric = MediaQuery.textScalerOf(context).scale(metricFont);
 
     return Stack(
@@ -111,7 +113,7 @@ class _ReelMedia extends StatelessWidget {
                     builder: (context, constraints) {
                       final railWidth = math.min(
                         constraints.maxWidth * 0.34,
-                        math.max(48.0, scaledMetric * 4),
+                        48.0 * math.max(1.0, scaledMetric / metricFont),
                       );
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -160,7 +162,7 @@ class _ViewerHeader extends StatelessWidget {
               tooltip: 'Back',
               onPressed: () => Navigator.of(context).maybePop(),
               padding: EdgeInsets.zero,
-              icon: _ViewerGlyph('01_back_arrow.png', size: 34.r),
+              icon: const ReelAssetIcon(ReelIcon.back),
             ),
           ),
           SizedBox(width: 6.w),
@@ -172,9 +174,9 @@ class _ViewerHeader extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          SizedBox.square(
+          const SizedBox.square(
             dimension: 48,
-            child: Center(child: _ViewerGlyph('02_plus.png', size: 27.r)),
+            child: Center(child: ReelAssetIcon(ReelIcon.plus)),
           ),
         ],
       ),
@@ -258,38 +260,57 @@ class _ActionRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final metrics = reel.metrics;
     final entries = [
-      ('Likes', '03_heart.png', metrics.likes),
-      ('Comments', '04_comment.png', metrics.comments),
-      ('Reposts', '05_repost.png', metrics.reposts),
-      ('Shares', '06_send.png', metrics.shares),
-      ('Saves', '07_bookmark.png', metrics.saves),
+      ('Likes', ReelIcon.heart, formatReelMetric(metrics.likes)),
+      ('Comments', ReelIcon.comment, formatReelMetric(metrics.comments)),
+      ('Reposts', ReelIcon.repost, formatReelMetric(metrics.reposts)),
+      ('Shares', ReelIcon.send, formatReelMetric(metrics.shares)),
+      ('Saves', ReelIcon.bookmark, formatReelMetric(metrics.saves)),
     ];
-    final metricStyle = AppTypography.profileReelViewCount;
-    final lineHeight =
-        MediaQuery.textScalerOf(context).scale(metricStyle.fontSize!) *
-        metricStyle.height!;
-    const menuHeight = 24.0;
+    final metricStyle = AppTypography.reelViewerMetric;
+    final tallestIcon = entries
+        .map((entry) => entry.$2.heightForWidth(entry.$2.width.r))
+        .reduce(math.max);
+    const countGap = 4.0;
+    const insightsSlot = 48.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final artworkSize = math.min(34.r, constraints.maxHeight * 0.2);
-        final artworkInset = math.min(8.0, constraints.maxHeight * 0.05);
-        // Remove discretionary space before reducing glyph sizes. A very short
-        // viewport can scroll the rail without obscuring the Back button.
-        final fixedHeight =
-            entries.length * (lineHeight + 4) +
-            menuHeight +
-            artworkSize +
-            artworkInset;
-        final iconSize =
-            ((constraints.maxHeight - fixedHeight) / entries.length).clamp(
-              16.r,
-              28.r,
-            );
+        // Use the space around the former 24 dp slot for the larger hit area.
+        final artworkInset = (constraints.maxHeight * 0.055 - 12).clamp(
+          0.0,
+          8.0,
+        );
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+        );
+        final measuredStyle = MediaQuery.boldTextOf(context)
+            ? metricStyle.copyWith(fontWeight: FontWeight.bold)
+            : metricStyle;
+        var countHeight = 0.0;
+        for (final (_, _, count) in entries) {
+          painter.text = TextSpan(text: count, style: measuredStyle);
+          painter.layout(maxWidth: constraints.maxWidth);
+          countHeight = math.max(countHeight, painter.height);
+        }
+        painter.dispose();
+
+        final availableRows =
+            constraints.maxHeight - insightsSlot - artworkSize - artworkInset;
+        // Preserve glyph sizes until the space between the rows is exhausted.
+        final iconScale =
+            ((availableRows / entries.length - countHeight - countGap) /
+                    tallestIcon)
+                .clamp(0.65, 1.0);
+        final glyphLane = tallestIcon * iconScale;
+        final rowHeight = glyphLane + countGap + countHeight;
         final gap =
-            ((constraints.maxHeight - fixedHeight - iconSize * entries.length) /
-                    (entries.length + 1))
-                .clamp(0.0, 13.0);
+            ((availableRows - rowHeight * entries.length) /
+                    (entries.length - 1))
+                .clamp(0.0, math.max(0.0, 72.0 - rowHeight))
+                .toDouble();
 
         return Column(
           children: [
@@ -300,31 +321,61 @@ class _ActionRail extends StatelessWidget {
                   primary: false,
                   child: Column(
                     children: [
-                      for (final (label, asset, count) in entries) ...[
-                        Semantics(
-                          label: '$label, ${formatReelMetric(count)}',
-                          excludeSemantics: true,
-                          child: Column(
-                            children: [
-                              _ViewerGlyph(asset, size: iconSize),
-                              const SizedBox(height: 3),
-                              Text(
-                                formatReelMetric(count),
-                                style: metricStyle,
-                                textAlign: TextAlign.center,
+                      Column(
+                        spacing: gap,
+                        children: [
+                          for (final (label, icon, count) in entries)
+                            Semantics(
+                              label: '$label, $count',
+                              excludeSemantics: true,
+                              child: Padding(
+                                // Center differently shaped glyphs in the
+                                // same lane while keeping their label gap.
+                                padding: EdgeInsets.symmetric(
+                                  vertical: math.max(
+                                    0.0,
+                                    (glyphLane -
+                                            icon.heightForWidth(
+                                              icon.width.r * iconScale,
+                                            )) /
+                                        2,
+                                  ),
+                                ),
+                                child: Column(
+                                  children: [
+                                    ReelAssetIcon(icon, scale: iconScale),
+                                    const SizedBox(height: countGap),
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        minHeight: countHeight,
+                                      ),
+                                      child: Text(
+                                        count,
+                                        style: metricStyle,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ],
+                            ),
+                        ],
+                      ),
+                      SizedBox.square(
+                        dimension: insightsSlot,
+                        child: IconButton(
+                          tooltip: 'Reel insights',
+                          padding: EdgeInsets.zero,
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReelInsightsScreen(
+                                reel: reel,
+                                reelId: reel.id,
+                                entryMode: ReelInsightsEntryMode.viewer,
+                              ),
+                            ),
                           ),
-                        ),
-                        SizedBox(height: gap),
-                      ],
-                      SizedBox(
-                        height: menuHeight,
-                        child: Center(
-                          child: Semantics(
-                            label: 'More options',
-                            child: _ViewerGlyph('08_menu.png', size: 20.r),
-                          ),
+                          icon: const ReelAssetIcon(ReelIcon.menu),
                         ),
                       ),
                     ],
@@ -332,7 +383,7 @@ class _ActionRail extends StatelessWidget {
                 ),
               ),
             ),
-            SizedBox(height: gap + artworkInset),
+            SizedBox(height: artworkInset),
             _AudioArtwork(asset: reel.artworkAsset, size: artworkSize),
           ],
         );
@@ -388,63 +439,61 @@ class _ViewerFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scaledLabel = MediaQuery.textScalerOf(context)
-        .scale(AppTypography.reelViewerAction.fontSize!);
-    final stackActions = scaledLabel > 20;
-    final metrics = Row(
-      children: [
-        Expanded(
-          child: _FooterAction(
-            icon: Icons.visibility_outlined,
-            label: '${formatReelViews(viewCount)} views',
-          ),
-        ),
-        SizedBox(width: 6.w),
-        const Expanded(
-          child: _FooterAction(icon: Icons.trending_up_rounded, label: 'Boost'),
-        ),
-      ],
-    );
-
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Color(0xFF16131C),
-        border: Border(top: BorderSide(color: Color(0xFF393242))),
-      ),
+    final labelSize = AppTypography.reelViewerAction.fontSize!;
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(labelSize) / labelSize;
+    final enlarged = textScale > 1.5;
+    return ColoredBox(
+      color: const Color(0xFF0D0E10),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(12.w, 9, 12.w, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  primary: false,
-                  child: stackActions
-                      ? Column(
-                          children: [
-                            const _CreatorTools(),
-                            const SizedBox(height: 5),
-                            metrics,
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            const Expanded(child: _CreatorTools()),
-                            SizedBox(width: 10.w),
-                            Expanded(child: metrics),
-                          ],
+        child: SingleChildScrollView(
+          primary: false,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final actionsWidth = math.min(
+                  174.0 * math.max(1.0, textScale),
+                  constraints.maxWidth * (enlarged ? 0.50 : 0.56),
+                );
+                return Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.max(
+                          0.0,
+                          constraints.maxWidth - actionsWidth - 8.w,
                         ),
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                'Demo data',
-                textAlign: TextAlign.center,
-                style: AppTypography.reelViewerSecondary,
-              ),
-            ],
+                      ),
+                      child: const _EditsPill(),
+                    ),
+                    const Spacer(),
+                    SizedBox(
+                      width: actionsWidth,
+                      child: Row(
+                        spacing: 10.w,
+                        children: [
+                          Expanded(
+                            flex: enlarged ? 1 : 2,
+                            child: _FooterAction(
+                              icon: Icons.visibility_outlined,
+                              label: '${formatReelViews(viewCount)} views',
+                            ),
+                          ),
+                          const Expanded(
+                            child: _FooterAction(
+                              icon: Icons.trending_up_rounded,
+                              label: 'Boost',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -452,35 +501,62 @@ class _ViewerFooter extends StatelessWidget {
   }
 }
 
-class _CreatorTools extends StatelessWidget {
-  const _CreatorTools();
+class _EditsPill extends StatelessWidget {
+  const _EditsPill();
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6),
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6),
       decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(12.r),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24.r),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.auto_awesome_outlined,
-            color: colors.onPrimaryContainer,
-            size: 17.r,
-          ),
-          SizedBox(width: 6.w),
+          const _EditsLogo(),
+          const SizedBox(width: 6),
           Flexible(
             child: Text(
-              'Creator tools',
-              textAlign: TextAlign.center,
+              'Get inspired on Edits',
               style: AppTypography.reelViewerAction.copyWith(
-                color: colors.onPrimaryContainer,
+                color: const Color(0xFF0D0E10),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditsLogo extends StatelessWidget {
+  const _EditsLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    // The visible mark occupies 981 Ã— 803 pixels in the 1254px PNG.
+    final height = 18.r;
+    final scale = height / 803;
+    final canvas = 1254 * scale;
+    return SizedBox(
+      width: 981 * scale,
+      height: height,
+      child: Stack(
+        children: [
+          Positioned(
+            left: -119 * scale,
+            top: -249 * scale,
+            child: Image.asset(
+              'assets/images/reels_screen/Gradient Bracket Logo Trio.png',
+              width: canvas,
+              height: canvas,
+              fit: BoxFit.contain,
+              cacheWidth: (canvas * MediaQuery.devicePixelRatioOf(context))
+                  .ceil(),
+              excludeFromSemantics: true,
             ),
           ),
         ],
@@ -511,24 +587,6 @@ class _FooterAction extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ViewerGlyph extends StatelessWidget {
-  const _ViewerGlyph(this.asset, {required this.size});
-
-  final String asset;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Image.asset(
-      'assets/images/reels_screen/$asset',
-      width: size,
-      height: size,
-      cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
-      excludeFromSemantics: true,
     );
   }
 }

@@ -11,21 +11,12 @@ class ProfileTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const usernameStyle = AppTypography.profileUsername;
-    final brandWidth = 27.r;
     final add = _ToolbarAsset(
       filename: 'add.png',
       label: 'Add',
       canvas: const Size(246, 246),
       visible: const Rect.fromLTWH(19, 42, 155, 154),
       visibleWidth: 22.r,
-    );
-    final brand = _ToolbarAsset(
-      filename: 'blue_mark.png',
-      label: 'Profile brand mark',
-      canvas: const Size(222, 210),
-      visible: const Rect.fromLTWH(5, 0, 183, 121),
-      visibleWidth: brandWidth,
-      slotWidth: brandWidth,
     );
     final menu = _ToolbarAsset(
       filename: 'menu.png',
@@ -62,8 +53,6 @@ class ProfileTopBar extends StatelessWidget {
                       size: 16.r,
                       semanticLabel: 'Profile options',
                     ),
-                    SizedBox(width: 8.w),
-                    brand,
                   ],
                 ),
               ),
@@ -83,7 +72,6 @@ class _ToolbarAsset extends StatelessWidget {
     required this.canvas,
     required this.visible,
     required this.visibleWidth,
-    this.slotWidth = slotSize,
   });
 
   static const slotSize = 48.0;
@@ -93,7 +81,6 @@ class _ToolbarAsset extends StatelessWidget {
   final Size canvas;
   final Rect visible;
   final double visibleWidth;
-  final double slotWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -102,9 +89,8 @@ class _ToolbarAsset extends StatelessWidget {
     final width = canvas.width * scale;
     final height = canvas.height * scale;
     final offset = (canvas.center(Offset.zero) - visible.center) * scale;
-    return SizedBox(
-      width: slotWidth,
-      height: slotSize,
+    return SizedBox.square(
+      dimension: slotSize,
       child: OverflowBox(
         minWidth: width,
         maxWidth: width,

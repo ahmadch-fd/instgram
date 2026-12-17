@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../Models/reel.dart';
 import '../reel_viewer_screen.dart';
 import 'reel_insights_section_heading.dart';
+import 'reel_poster_image.dart';
 import 'reel_retention_chart.dart';
 
 class ReelWatchDurationSection extends StatelessWidget {
@@ -41,16 +42,12 @@ class ReelWatchDurationSection extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.network(
-                        reel.thumbnailUrl,
+                      ReelPosterImage(
+                        thumbnailUrl: reel.thumbnailUrl,
                         fit: BoxFit.cover,
                         excludeFromSemantics: true,
-                        frameBuilder: (context, image, frame, _) =>
-                            frame == null
-                            ? const ColoredBox(color: Color(0xFFF2F3F6))
-                            : image,
-                        errorBuilder: (_, _, _) =>
-                            const ColoredBox(color: Color(0xFFF2F3F6)),
+                        waitForFirstFrame: true,
+                        placeholder: const ColoredBox(color: Color(0xFFF2F3F6)),
                       ),
                       const ColoredBox(color: Color(0x26000000)),
                       const Center(
@@ -68,7 +65,7 @@ class ReelWatchDurationSection extends StatelessWidget {
         ),
       ),
       SizedBox(height: 16.w),
-      const ReelRetentionChart(),
+      ReelRetentionChart(points: reel.insights.retentionSeries),
     ],
   );
 }

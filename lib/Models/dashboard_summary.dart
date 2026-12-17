@@ -73,14 +73,24 @@ enum DashboardInteractionFilter {
 }
 
 final class DashboardContentTypeViews {
-  const DashboardContentTypeViews({this.followers, this.nonFollowers});
+  const DashboardContentTypeViews({
+    int? total,
+    this.followers,
+    this.nonFollowers,
+    // ignore: prefer_initializing_formals
+  }) : _total = total;
 
+  final int? _total;
   final int? followers;
   final int? nonFollowers;
 
-  int? get total => followers == null || nonFollowers == null
-      ? null
-      : followers! + nonFollowers!;
+  bool get hasAudienceSplit => followers != null && nonFollowers != null;
+
+  int? get total {
+    if (_total != null) return _total;
+    if (!hasAudienceSplit) return null;
+    return followers! + nonFollowers!;
+  }
 }
 
 final class DashboardContentTypeInteractionCounts {
@@ -120,6 +130,9 @@ final class DashboardSummary {
     this.accountAudienceBreakdown,
     this.accountAudienceDetailsState = ReelAudienceDetailsState.unavailable,
     this.accountAudienceDemographics = const {},
+    this.accountAudienceCities = const [],
+    this.accountAudienceAgeGenderSplits = const {},
+    this.followersTrend,
     this.netFollowers,
     this.profileVisits,
     this.bioLinkTaps,
@@ -157,6 +170,10 @@ final class DashboardSummary {
   final ReelAudienceDetailsState accountAudienceDetailsState;
   final Map<ReelAudienceCategory, List<ReelAudienceDemographic>>
   accountAudienceDemographics;
+  final List<ReelAudienceDemographic> accountAudienceCities;
+  final Map<String, ({double women, double men})>
+  accountAudienceAgeGenderSplits;
+  final List<ReelViewPoint>? followersTrend;
   final int? netFollowers;
   final int? profileVisits;
   final int? bioLinkTaps;

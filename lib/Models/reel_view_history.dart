@@ -1,8 +1,18 @@
 final class ReelViewPoint {
   const ReelViewPoint(this.date, this.views);
 
+  factory ReelViewPoint.fromJson(Map<String, dynamic> json) => ReelViewPoint(
+    DateTime.parse(json['date'] as String).toUtc(),
+    json['views'] as int,
+  );
+
   final DateTime date;
   final int views;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'date': date.toUtc().toIso8601String(),
+    'views': views,
+  };
 }
 
 final class ReelViewSeries {
@@ -71,6 +81,28 @@ final class ReelViewHistory {
     required this.start,
     required this.end,
   });
+
+  factory ReelViewHistory.fromJson(Map<String, dynamic> json) =>
+      ReelViewHistory(
+        all: _seriesFromJson(json['all']),
+        followers: _seriesFromJson(json['followers']),
+        nonFollowers: _seriesFromJson(json['nonFollowers']),
+      );
+
+  static ReelViewSeries? _seriesFromJson(Object? raw) {
+    if (raw is! List) return null;
+    final points = <ReelViewPoint>[
+      for (final item in raw)
+        if (item is Map<String, dynamic>) ReelViewPoint.fromJson(item),
+    ];
+    return ReelViewSeries(points, isComplete: true);
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'all': [for (final p in all) p.toJson()],
+    'followers': [for (final p in followers) p.toJson()],
+    'nonFollowers': [for (final p in nonFollowers) p.toJson()],
+  };
 
   final List<ReelViewPoint> all;
   final List<ReelViewPoint> followers;

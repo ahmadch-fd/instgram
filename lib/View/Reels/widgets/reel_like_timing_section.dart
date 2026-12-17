@@ -7,6 +7,7 @@ import '../../../Models/reel.dart';
 import '../../../Res/app_typography.dart';
 import '../reel_viewer_screen.dart';
 import 'reel_insights_section_heading.dart';
+import 'reel_poster_image.dart';
 
 class ReelLikeTimingSection extends StatelessWidget {
   const ReelLikeTimingSection({super.key, required this.reel});
@@ -50,19 +51,17 @@ class ReelLikeTimingSection extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.network(
-                          reel.thumbnailUrl,
-                          key: ValueKey(
+                        ReelPosterImage(
+                          thumbnailUrl: reel.thumbnailUrl,
+                          imageKey: ValueKey(
                             'reel-like-timing-preview-image-${reel.id}',
                           ),
                           fit: BoxFit.cover,
                           excludeFromSemantics: true,
-                          frameBuilder: (context, image, frame, _) =>
-                              frame == null
-                              ? const ColoredBox(color: Color(0xFFF2F3F6))
-                              : image,
-                          errorBuilder: (_, _, _) =>
-                              const ColoredBox(color: Color(0xFFF2F3F6)),
+                          waitForFirstFrame: true,
+                          placeholder: const ColoredBox(
+                            color: Color(0xFFF2F3F6),
+                          ),
                         ),
                         const ColoredBox(color: Color(0x26000000)),
                         const Center(
@@ -82,10 +81,23 @@ class ReelLikeTimingSection extends StatelessWidget {
         ),
         SizedBox(height: 16.w),
         if (hasData) ...[
+          if (series.seriesType case final type?) ...[
+            Text(
+              switch (type) {
+                ReelLikeTimingSeriesType.share =>
+                  'Share of likes at each timestamp',
+                ReelLikeTimingSeriesType.cumulative => 'Cumulative % of likes',
+              },
+              key: const ValueKey('like-timing-series-type-label'),
+              style: AppTypography.reelSummaryLabel,
+            ),
+            SizedBox(height: 8.w),
+          ],
           ReelLikeTimingChart(
             key: ValueKey(('reel-like-timing-chart', reel.id)),
             points: series.points,
             durationSeconds: durationSeconds,
+            seriesType: series.seriesType,
           ),
         ] else
           Text(
@@ -102,13 +114,15 @@ class ReelLikeTimingChart extends StatefulWidget {
     super.key,
     required this.points,
     required this.durationSeconds,
+    this.seriesType,
   });
 
   static const accentColor = AppTypography.reelChartAccentColor;
-  static const gridlineColor = Color(0xFFE8EBEF);
+  static const gridlineColor = AppTypography.reelChartGridlineColor;
 
   final List<ReelLikeTimingPoint> points;
   final int durationSeconds;
+  final ReelLikeTimingSeriesType? seriesType;
 
   @override
   State<ReelLikeTimingChart> createState() => _ReelLikeTimingChartState();
@@ -121,7 +135,8 @@ class _ReelLikeTimingChartState extends State<ReelLikeTimingChart> {
   void didUpdateWidget(covariant ReelLikeTimingChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.points != widget.points ||
-        oldWidget.durationSeconds != widget.durationSeconds) {
+        oldWidget.durationSeconds != widget.durationSeconds ||
+        oldWidget.seriesType != widget.seriesType) {
       _highlight = null;
     }
   }
@@ -173,32 +188,51 @@ class _ReelLikeTimingChartState extends State<ReelLikeTimingChart> {
           if (_highlight != nearest) setState(() => _highlight = nearest);
         }
 
-        final tooltip = highlighted == null
+        final valueText = highlighted == null
             ? null
-            : '${_formatElapsed(highlighted.elapsedSeconds)} · '
-                  '${_formatPercentage(highlighted.percentage)}';
+            : switch (widget.seriesType) {
+                ReelLikeTimingSeriesType.share =>
+                  '${_formatPercentage(highlighted.percentage)} of likes',
+                ReelLikeTimingSeriesType.cumulative =>
+                  '${_formatPercentage(highlighted.percentage)} cumulative',
+                null => _formatPercentage(highlighted.percentage),
+              };
+        final timeText = highlighted == null
+            ? null
+            : _formatElapsed(highlighted.elapsedSeconds);
+        final valueStyle = AppTypography.profileDisplayName.copyWith(
+          fontSize: 14,
+          color: const Color(0xFF171717),
+        );
+        final timeStyle = AppTypography.chartAxisLabel;
         var tooltipWidth = 0.0;
         var tooltipLeft = 0.0;
         var tooltipTop = 0.0;
-        if (tooltip != null) {
-          final style = AppTypography.reelSummaryLabel.copyWith(
-            color: const Color(0xFF171717),
-          );
-          final painter = TextPainter(
-            text: TextSpan(text: tooltip, style: style),
+        if (valueText != null && timeText != null) {
+          final maxContent = math.max(0.0, layout.plot.width - 24);
+          final valuePainter = TextPainter(
+            text: TextSpan(text: valueText, style: valueStyle),
             textDirection: Directionality.of(context),
             textScaler: MediaQuery.textScalerOf(context),
-          )..layout(maxWidth: math.max(0, layout.plot.width - 12));
-          tooltipWidth = math.min(layout.plot.width, painter.width + 20);
+          )..layout(maxWidth: maxContent);
+          final timePainter = TextPainter(
+            text: TextSpan(text: timeText, style: timeStyle),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout(maxWidth: maxContent);
+          final contentWidth = math.max(valuePainter.width, timePainter.width);
+          final contentHeight = valuePainter.height + timePainter.height;
+          tooltipWidth = math.min(layout.plot.width, contentWidth + 24);
           tooltipLeft =
               (layout.x(highlighted!.elapsedSeconds) - tooltipWidth / 2)
                   .clamp(layout.plot.left, layout.plot.right - tooltipWidth)
                   .toDouble();
           tooltipTop = math.max(
             0,
-            layout.y(highlighted.percentage) - painter.height - 18,
+            layout.y(highlighted.percentage) - contentHeight - 20,
           );
-          painter.dispose();
+          valuePainter.dispose();
+          timePainter.dispose();
         }
 
         return SizedBox(
@@ -232,7 +266,7 @@ class _ReelLikeTimingChartState extends State<ReelLikeTimingChart> {
                   ),
                 ),
               ),
-              if (tooltip != null)
+              if (valueText != null && timeText != null)
                 Positioned(
                   key: const ValueKey('reel-like-timing-tooltip'),
                   left: tooltipLeft,
@@ -241,32 +275,38 @@ class _ReelLikeTimingChartState extends State<ReelLikeTimingChart> {
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
+                        color: AppTypography.reelChartSurfaceColor,
+                        borderRadius: BorderRadius.circular(14),
                         boxShadow: const [
                           BoxShadow(
-                            color: Color(0x1F000000),
-                            blurRadius: 12,
-                            offset: Offset(0, 4),
+                            color: AppTypography.reelChartTooltipShadowColor,
+                            blurRadius: 16,
+                            offset: Offset(0, 6),
                           ),
                         ],
                       ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
+                          horizontal: 12,
                           vertical: 6,
                         ),
                         child: Semantics(
                           liveRegion: true,
-                          label:
-                              '${_formatPercentage(highlighted!.percentage)} '
-                              'at ${_formatElapsed(highlighted.elapsedSeconds)}',
-                          child: Text(
-                            tooltip,
-                            textAlign: TextAlign.center,
-                            style: AppTypography.reelSummaryLabel.copyWith(
-                              color: const Color(0xFF171717),
-                            ),
+                          label: '$valueText at $timeText',
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                valueText,
+                                textAlign: TextAlign.center,
+                                style: valueStyle,
+                              ),
+                              Text(
+                                timeText,
+                                textAlign: TextAlign.center,
+                                style: timeStyle,
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -289,14 +329,13 @@ class _LikeTimingChartLayout {
     required List<ReelLikeTimingPoint> points,
   }) : textDirection = Directionality.of(context),
        textScaler = MediaQuery.textScalerOf(context),
-       labelStyle = AppTypography.reelSummaryLabel.copyWith(
-         fontSize: 12,
+       labelStyle = AppTypography.chartAxisLabel.copyWith(
          fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
        ) {
     final maximum = points.map((point) => point.percentage).reduce(math.max);
     final interval = _tickInterval(maximum);
     topValue = maximum == 0 ? 1 : (maximum / interval).ceil() * interval;
-    ticks = [
+    final rawTicks = [
       for (
         var value = 0.0;
         value <= topValue + interval * 0.001;
@@ -304,16 +343,20 @@ class _LikeTimingChartLayout {
       )
         value,
     ];
+    final labelHeight = measure('100%').height;
+    final plotTop = labelHeight / 2 + 5;
+    final plotBottom = height - labelHeight - 15;
+    final availableHeight = math.max(1.0, plotBottom - plotTop);
+    if (rawTicks.length > 2 &&
+        rawTicks.length * (labelHeight + 8) > availableHeight) {
+      ticks = [rawTicks.first, rawTicks.last];
+    } else {
+      ticks = rawTicks;
+    }
     final widestLabel = ticks
         .map((value) => measure(_formatPercentage(value)).width)
         .reduce(math.max);
-    final labelHeight = measure('100%').height;
-    plot = Rect.fromLTRB(
-      widestLabel + 9,
-      labelHeight / 2 + 5,
-      width - 4,
-      height - labelHeight - 15,
-    );
+    plot = Rect.fromLTRB(widestLabel + 9, plotTop, width - 4, plotBottom);
   }
 
   static const height = 190.0;
@@ -350,6 +393,10 @@ class _LikeTimingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      layout.plot,
+      Paint()..color = AppTypography.reelChartSurfaceColor,
+    );
     final grid = Paint()
       ..color = ReelLikeTimingChart.gridlineColor
       ..strokeWidth = 1;
@@ -397,7 +444,7 @@ class _LikeTimingPainter extends CustomPainter {
       final markerX = layout.x(selected.elapsedSeconds);
       final markerY = layout.y(selected.percentage);
       final marker = Paint()
-        ..color = const Color(0xFF8F96A0)
+        ..color = AppTypography.reelChartGuideColor
         ..strokeWidth = 1.5;
       for (var y = layout.plot.top; y < markerY; y += 7) {
         canvas.drawLine(

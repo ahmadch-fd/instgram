@@ -4,7 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../../Res/app_typography.dart';
 
 class ProfileBio extends StatelessWidget {
-  const ProfileBio({super.key});
+  const ProfileBio({
+    super.key,
+    this.bio = '🎥 Bringing GTA 6 to Life with AI',
+    this.hashtags = '#gtavi #ai',
+  });
+
+  final String bio;
+  final String hashtags;
 
   @override
   Widget build(BuildContext context) {
@@ -13,12 +20,11 @@ class ProfileBio extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            '🎥 Bringing GTA 6 to Life with AI',
-            style: AppTypography.profileBio,
-          ),
-          const SizedBox(height: 2),
-          Text('#gtavi #ai', style: AppTypography.profileHashtags),
+          Text(bio, style: AppTypography.profileBio),
+          if (hashtags.trim().isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(hashtags, style: AppTypography.profileHashtags),
+          ],
           const SizedBox(height: 12),
           _buildAddBannersPill(),
         ],

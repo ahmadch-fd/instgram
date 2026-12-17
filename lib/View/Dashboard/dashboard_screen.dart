@@ -8,13 +8,15 @@ import 'package:provider/provider.dart';
 import '../../Models/dashboard_summary.dart';
 import '../../Models/reel_view_history.dart';
 import '../../Repository/dashboard_summary_repository.dart';
+import '../../Repository/qa_season_2_seed.dart';
 import '../../Res/app_typography.dart';
 import '../../Res/reel_formatters.dart';
 import '../../View_Model/provider/dashboard_summary_provider.dart';
+import '../../View_Model/provider/profile_provider.dart';
 import 'dashboard_home_page.dart';
+import 'widgets/dashboard_audience_tab.dart';
 import 'widgets/dashboard_content_reel_list.dart';
 import '../Reels/widgets/reel_views_chart.dart';
-import '../Reels/widgets/reel_audience_section.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, this.summaryRepository});
@@ -45,10 +47,27 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   @override
   Widget build(BuildContext context) {
+    var isQaSeason2 = false;
+    var resolvedRepository = widget.summaryRepository;
+    if (resolvedRepository == null) {
+      ProfileProvider? profileProvider;
+      try {
+        profileProvider = context.watch<ProfileProvider>();
+      } on ProviderNotFoundException {
+        profileProvider = null;
+      }
+      isQaSeason2 = profileProvider?.activeProfile?.id == qaSeason2ProfileId;
+      if (isQaSeason2) {
+        resolvedRepository = QaSeason2Seed.summaryRepository();
+      }
+    }
     return ChangeNotifierProvider(
+      key: ValueKey(
+        widget.summaryRepository ??
+            (isQaSeason2 ? qaSeason2ProfileId : 'default_dashboard'),
+      ),
       create: (_) => DashboardSummaryProvider(
-        repository:
-            widget.summaryRepository ?? DashboardSummaryRepository.demo(),
+        repository: resolvedRepository ?? DashboardSummaryRepository.demo(),
       ),
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
@@ -206,45 +225,8 @@ class _DashboardAudienceTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Consumer<DashboardSummaryProvider>(
-      builder: (context, provider, _) {
-        final summary = provider.summary;
-        return ColoredBox(
-          key: const ValueKey('dashboard-audience-background'),
-          color: Colors.white,
-          child: ListView(
-            key: const PageStorageKey('dashboard-audience'),
-            padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 24.h),
-            children: [
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: DashboardPeriodPicker(
-                  key: const ValueKey('dashboard-audience-period-selector'),
-                  period: provider.period,
-                  supportedPeriods: provider.supportedPeriods,
-                  onSelected: provider.selectPeriod,
-                  labelStyle: AppTypography.profileDisplayName.copyWith(
-                    fontSize: 15,
-                    color: const Color(0xFF707782),
-                  ),
-                  horizontalPadding: 8.w,
-                  wrapLabel: true,
-                ),
-              ),
-              SizedBox(height: 16.h),
-              ReelAudienceSection(
-                key: const ValueKey('dashboard-account-audience'),
-                heading: 'Who viewed your content',
-                breakdown: summary?.accountAudienceBreakdown,
-                detailsState: summary?.accountAudienceDetailsState,
-                demographics: summary?.accountAudienceDemographics,
-                isSample: summary?.isSample ?? false,
-                selectedCategory: provider.selectedAudienceCategory,
-                onCategoryChanged: provider.selectAudienceCategory,
-              ),
-            ],
-          ),
-        );
-      },
+      builder: (context, provider, _) =>
+          DashboardAudienceTab(provider: provider),
     );
   }
 }
@@ -258,13 +240,10 @@ class _DashboardContentFilters extends StatelessWidget {
   Widget build(BuildContext context) {
     final selectedContentFilter = provider.selectedContentFilter;
     final contentStyle = AppTypography.profileStatValue.copyWith(
-      fontSize: 18,
+      fontSize: 16,
       color: const Color(0xFF171717),
     );
-    final periodStyle = AppTypography.profileDisplayName.copyWith(
-      fontSize: 15,
-      color: const Color(0xFF707782),
-    );
+    final periodStyle = AppTypography.dashboardPeriodSelector;
     final boldText = MediaQuery.boldTextOf(context);
     final measuredContentStyle = boldText
         ? contentStyle.copyWith(fontWeight: FontWeight.bold)
@@ -396,21 +375,12 @@ class _DashboardContentFilters extends StatelessWidget {
             if (singleRowFits) {
               return Row(
                 key: const ValueKey('dashboard-content-filter-row'),
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: contentPicker(wrapLabel: false),
-                    ),
-                  ),
+                  contentPicker(wrapLabel: false),
                   SizedBox(width: selectorGap),
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: periodPicker(wrapLabel: false),
-                    ),
-                  ),
+                  periodPicker(wrapLabel: false),
                 ],
               );
             }
@@ -541,7 +511,10 @@ class _PerformanceTabPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<DashboardSummaryProvider>(
       builder: (context, provider, _) {
-        final summary = provider.summary;
+        final rawSummary = provider.summary;
+        final summary = (rawSummary != null && !rawSummary.isSample)
+            ? rawSummary
+            : null;
         return ColoredBox(
           key: const ValueKey('dashboard-performance-background'),
           color: const Color(0xFFF2F3F5),
@@ -613,13 +586,10 @@ class _PerformanceHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final headingStyle = AppTypography.profileStatValue.copyWith(
-      fontSize: 18,
+      fontSize: 16,
       color: const Color(0xFF171717),
     );
-    final periodStyle = AppTypography.profileDisplayName.copyWith(
-      fontSize: 15,
-      color: const Color(0xFF707782),
-    );
+    final periodStyle = AppTypography.dashboardPeriodSelector;
     final boldText = MediaQuery.boldTextOf(context);
     final measuredHeadingStyle = boldText
         ? headingStyle.copyWith(fontWeight: FontWeight.bold)
@@ -858,7 +828,7 @@ class _ViewsByContentTypePanel extends StatelessWidget {
 
   static const _followersColor = AppTypography.reelChartAccentColor;
   static const _nonFollowersColor = AppTypography.reelChartSecondaryAccentColor;
-  static const _trackColor = Color(0xFFF2F3F5);
+  static const _trackColor = AppTypography.reelChartTrackColor;
 
   @override
   Widget build(BuildContext context) {
@@ -867,7 +837,7 @@ class _ViewsByContentTypePanel extends StatelessWidget {
       color: const Color(0xFF171717),
     );
     final countStyle = AppTypography.profileStatValue.copyWith(
-      fontSize: 14,
+      fontSize: 13,
       color: const Color(0xFF171717),
     );
     final legendStyle = AppTypography.dashboardMetricComparison;
@@ -1021,7 +991,7 @@ class _ProfileActivitySection extends StatelessWidget {
       color: const Color(0xFF171717),
     );
     final valueStyle = AppTypography.profileStatValue.copyWith(
-      fontSize: 16,
+      fontSize: 14,
       color: const Color(0xFF171717),
     );
     final rows = <({String key, String label, int? value, String asset})>[
@@ -1061,15 +1031,7 @@ class _ProfileActivitySection extends StatelessWidget {
               ),
             ],
           ),
-          if (summary?.isSample ?? false)
-            Padding(
-              padding: EdgeInsets.only(top: 2.h),
-              child: Text(
-                'Sample data',
-                style: AppTypography.dashboardMetricComparison,
-              ),
-            ),
-          for (final (index, row) in rows.indexed)
+          for (final row in rows)
             _ProfileActivityRow(
               key: ValueKey('dashboard-profile-activity-${row.key}'),
               id: row.key,
@@ -1079,9 +1041,7 @@ class _ProfileActivitySection extends StatelessWidget {
               valueColumnWidth: countColumnWidth,
               labelStyle: labelStyle,
               valueStyle: valueStyle,
-              topSpacing: index == 0 && (summary?.isSample ?? false)
-                  ? 12.h
-                  : 16.h,
+              topSpacing: 16.h,
             ),
         ],
       ),
@@ -1346,7 +1306,7 @@ class _InteractionContentTypeBreakdown extends StatelessWidget {
       color: const Color(0xFF171717),
     );
     final countStyle = AppTypography.profileStatValue.copyWith(
-      fontSize: 14,
+      fontSize: 13,
       color: const Color(0xFF171717),
     );
     final legendStyle = AppTypography.dashboardMetricComparison;
@@ -1466,7 +1426,8 @@ class _InteractionContentTypeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = data?.totalCount;
-    final audienceSplitUnavailable = total != null && !data!.hasAudienceSplit;
+    final audienceSplitUnavailable =
+        total != null && total > 0 && !(data?.hasAudienceSplit ?? false);
     final count = Text(
       total == null ? '—' : formatReelViews(total),
       key: ValueKey('dashboard-interaction-count-${type.name}'),
@@ -1507,6 +1468,13 @@ class _InteractionContentTypeRow extends StatelessWidget {
                 SizedBox(width: countColumnWidth, child: count),
               ],
             ),
+          if (audienceSplitUnavailable) ...[
+            SizedBox(height: 6.h),
+            Text(
+              'Audience split unavailable',
+              style: AppTypography.reelSummaryLabel,
+            ),
+          ],
         ],
       ),
     );
@@ -1536,7 +1504,7 @@ class _InteractionContentTypeTrack extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRRect(
       key: ValueKey('dashboard-interaction-track-${type.name}'),
-      borderRadius: BorderRadius.circular(999.r),
+      borderRadius: BorderRadius.circular(4.r),
       child: SizedBox(
         height: 10.h,
         child: ColoredBox(
@@ -1549,13 +1517,11 @@ class _InteractionContentTypeTrack extends StatelessWidget {
               }
               final width = constraints.maxWidth;
               final fillWidth = math
-                  .max(1.0, width * total / maxTotal)
+                  .max(3.0, width * total / maxTotal)
                   .clamp(0.0, width)
                   .toDouble();
               final counts = data!;
-              final splitTotal =
-                  (counts.followers ?? 0) + (counts.nonFollowers ?? 0);
-              if (!counts.hasAudienceSplit || splitTotal <= 0) {
+              if (!counts.hasAudienceSplit) {
                 return Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: SizedBox(
@@ -1568,20 +1534,21 @@ class _InteractionContentTypeTrack extends StatelessWidget {
               }
               final followers = counts.followers!;
               final nonFollowers = counts.nonFollowers!;
-              final followerWidth = followers == 0
+              final followerWidth = followers <= 0
                   ? 0.0
                   : math
-                        .max(1.0, fillWidth * followers / splitTotal)
+                        .max(3.0, width * followers / maxTotal)
                         .clamp(0.0, width)
                         .toDouble();
-              final nonFollowerWidth = nonFollowers == 0
+              final nonFollowerWidth = nonFollowers <= 0
                   ? 0.0
                   : math
-                        .max(1.0, fillWidth - followerWidth)
+                        .max(3.0, width * nonFollowers / maxTotal)
                         .clamp(0.0, width - followerWidth)
                         .toDouble();
 
               return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (followers > 0)
                     SizedBox(
@@ -1589,6 +1556,7 @@ class _InteractionContentTypeTrack extends StatelessWidget {
                         'dashboard-interaction-followers-${type.name}',
                       ),
                       width: followerWidth,
+                      height: constraints.maxHeight,
                       child: ColoredBox(color: followersColor),
                     ),
                   if (nonFollowers > 0)
@@ -1597,6 +1565,7 @@ class _InteractionContentTypeTrack extends StatelessWidget {
                         'dashboard-interaction-non-followers-${type.name}',
                       ),
                       width: nonFollowerWidth,
+                      height: constraints.maxHeight,
                       child: ColoredBox(color: nonFollowersColor),
                     ),
                 ],
@@ -1673,6 +1642,8 @@ class _ContentTypeViewsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = data?.total;
+    final audienceSplitUnavailable =
+        total != null && total > 0 && !(data?.hasAudienceSplit ?? false);
     final count = Text(
       formatReelMetric(total),
       key: ValueKey('dashboard-content-type-count-${type.name}'),
@@ -1710,6 +1681,13 @@ class _ContentTypeViewsRow extends StatelessWidget {
                 SizedBox(width: countColumnWidth, child: count),
               ],
             ),
+          if (audienceSplitUnavailable) ...[
+            SizedBox(height: 6.h),
+            Text(
+              'Audience split unavailable',
+              style: AppTypography.reelSummaryLabel,
+            ),
+          ],
         ],
       ),
     );
@@ -1744,28 +1722,63 @@ class _ContentTypeTrack extends StatelessWidget {
           color: trackColor,
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final followers = data?.followers;
-              final nonFollowers = data?.nonFollowers;
-              if (followers == null || nonFollowers == null || maxTotal == 0) {
+              final total = data?.total;
+              if (total == null || total <= 0 || maxTotal <= 0) {
                 return const SizedBox.expand();
               }
               final width = constraints.maxWidth;
+              final viewsData = data!;
+              if (!viewsData.hasAudienceSplit) {
+                return Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SizedBox(
+                    key: ValueKey(
+                      'dashboard-content-type-neutral-${type.name}',
+                    ),
+                    width: math
+                        .max(3.0, width * total / maxTotal)
+                        .clamp(0.0, width)
+                        .toDouble(),
+                    height: constraints.maxHeight,
+                    child: const ColoredBox(color: Color(0xFF9A9AA3)),
+                  ),
+                );
+              }
+              final followers = viewsData.followers!;
+              final nonFollowers = viewsData.nonFollowers!;
+              final followerWidth = followers <= 0
+                  ? 0.0
+                  : math
+                        .max(3.0, width * followers / maxTotal)
+                        .clamp(0.0, width)
+                        .toDouble();
+              final nonFollowerWidth = nonFollowers <= 0
+                  ? 0.0
+                  : math
+                        .max(3.0, width * nonFollowers / maxTotal)
+                        .clamp(0.0, width - followerWidth)
+                        .toDouble();
               return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(
-                    key: ValueKey(
-                      'dashboard-content-type-followers-${type.name}',
+                  if (followers > 0)
+                    SizedBox(
+                      key: ValueKey(
+                        'dashboard-content-type-followers-${type.name}',
+                      ),
+                      width: followerWidth,
+                      height: constraints.maxHeight,
+                      child: ColoredBox(color: followersColor),
                     ),
-                    width: width * followers / maxTotal,
-                    child: ColoredBox(color: followersColor),
-                  ),
-                  SizedBox(
-                    key: ValueKey(
-                      'dashboard-content-type-non-followers-${type.name}',
+                  if (nonFollowers > 0)
+                    SizedBox(
+                      key: ValueKey(
+                        'dashboard-content-type-non-followers-${type.name}',
+                      ),
+                      width: nonFollowerWidth,
+                      height: constraints.maxHeight,
+                      child: ColoredBox(color: nonFollowersColor),
                     ),
-                    width: width * nonFollowers / maxTotal,
-                    child: ColoredBox(color: nonFollowersColor),
-                  ),
                 ],
               );
             },
@@ -1784,7 +1797,7 @@ class _PerformanceUnavailable extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.all(16.w),
       child: Text(
-        'Performance metrics unavailable for this period',
+        'No analytics available',
         style: AppTypography.dashboardMetricComparison,
       ),
     );

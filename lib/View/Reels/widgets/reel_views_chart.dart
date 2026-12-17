@@ -94,25 +94,37 @@ class _ReelViewsChartState extends State<ReelViewsChart> {
           if (_highlight != point) setState(() => _highlight = point);
         }
 
-        final tooltip = highlighted == null
+        final valueText = highlighted == null
             ? null
-            : _tooltipText(layout, highlighted);
-        final tooltipStyle = AppTypography.reelSummaryLabel.copyWith(
-          color: Colors.white,
+            : formatReelMetric(highlighted.views);
+        final dateText = highlighted == null
+            ? null
+            : layout.dateLabel(highlighted.date);
+        final valueStyle = AppTypography.profileDisplayName.copyWith(
+          fontSize: 14,
+          color: const Color(0xFF171717),
         );
+        final dateStyle = AppTypography.chartAxisLabel;
         var tooltipWidth = 0.0;
         var tooltipLeft = 0.0;
-        if (tooltip != null) {
-          final painter = TextPainter(
-            text: TextSpan(text: tooltip, style: tooltipStyle),
+        if (valueText != null && dateText != null) {
+          final valuePainter = TextPainter(
+            text: TextSpan(text: valueText, style: valueStyle),
             textDirection: Directionality.of(context),
             textScaler: MediaQuery.textScalerOf(context),
-          )..layout(maxWidth: layout.plot.width - 20);
-          tooltipWidth = math.min(layout.plot.width, painter.width + 20);
+          )..layout(maxWidth: layout.plot.width - 24);
+          final datePainter = TextPainter(
+            text: TextSpan(text: dateText, style: dateStyle),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout(maxWidth: layout.plot.width - 24);
+          final contentWidth = math.max(valuePainter.width, datePainter.width);
+          tooltipWidth = math.min(layout.plot.width, contentWidth + 24);
           tooltipLeft = (layout.x(highlighted!.date) - tooltipWidth / 2)
               .clamp(layout.plot.left, layout.plot.right - tooltipWidth)
               .toDouble();
-          painter.dispose();
+          valuePainter.dispose();
+          datePainter.dispose();
         }
 
         return SizedBox(
@@ -175,28 +187,47 @@ class _ReelViewsChartState extends State<ReelViewsChart> {
                     ],
                   ),
                 ),
-              if (tooltip != null)
+              if (valueText != null && dateText != null)
                 Positioned(
+                  key: const ValueKey('reel-views-tooltip'),
                   left: tooltipLeft,
                   top: layout.plot.top + 4,
                   width: tooltipWidth,
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: const Color(0xFF181818),
-                        borderRadius: BorderRadius.circular(8),
+                        color: AppTypography.reelChartSurfaceColor,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: AppTypography.reelChartTooltipShadowColor,
+                            blurRadius: 16,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
                       ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
+                          horizontal: 12,
                           vertical: 6,
                         ),
                         child: Semantics(
                           liveRegion: true,
-                          child: Text(
-                            tooltip,
-                            textAlign: TextAlign.center,
-                            style: tooltipStyle,
+                          label: '$valueText on $dateText',
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                valueText,
+                                textAlign: TextAlign.center,
+                                style: valueStyle,
+                              ),
+                              Text(
+                                dateText,
+                                textAlign: TextAlign.center,
+                                style: dateStyle,
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -208,14 +239,6 @@ class _ReelViewsChartState extends State<ReelViewsChart> {
         );
       },
     );
-  }
-
-  String _tooltipText(_ChartLayout layout, ReelViewPoint point) {
-    final date = layout.dateLabel(point.date);
-    final count = formatReelMetric(point.views);
-    return widget.metricLabel == 'views'
-        ? '$date · $count views'
-        : '$date · ${widget.metricLabel}: $count';
   }
 }
 
@@ -231,8 +254,7 @@ class _ChartLayout {
   }) : localizations = MaterialLocalizations.of(context),
        textDirection = Directionality.of(context),
        textScaler = MediaQuery.textScalerOf(context),
-       labelStyle = AppTypography.reelSummaryLabel.copyWith(
-         fontSize: 12,
+       labelStyle = AppTypography.chartAxisLabel.copyWith(
          fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
        ) {
     final labelHeight = measure('0').height;
@@ -376,9 +398,12 @@ class _ViewsPainter extends CustomPainter {
     final plot = layout.plot;
     if (!layout.compact) {
       final grid = Paint()
-        ..color = const Color(0xFFE8EBEF)
+        ..color = AppTypography.reelChartGridlineColor
         ..strokeWidth = 1;
-      canvas.drawRect(plot, Paint()..color = Colors.white);
+      canvas.drawRect(
+        plot,
+        Paint()..color = AppTypography.reelChartSurfaceColor,
+      );
       for (final value in layout.values) {
         final y = layout.y(value);
         canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
@@ -402,45 +427,29 @@ class _ViewsPainter extends CustomPainter {
       ..strokeWidth = layout.compact ? 1.5 : strokeWidth
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    Path? path;
-    ReelViewPoint? previous;
-    for (final point in points) {
-      if (previous == null || point.date.difference(previous.date).inDays > 1) {
-        if (path != null) canvas.drawPath(path, line);
-        path = Path()..moveTo(layout.x(point.date), layout.y(point.views));
-      } else {
-        path!.lineTo(layout.x(point.date), layout.y(point.views));
+    if (points.length >= 2) {
+      final path = Path()
+        ..moveTo(layout.x(points.first.date), layout.y(points.first.views));
+      for (final point in points.skip(1)) {
+        path.lineTo(layout.x(point.date), layout.y(point.views));
       }
-      previous = point;
-    }
-    if (path != null) canvas.drawPath(path, line);
-
-    for (var index = 0; index < points.length; index++) {
-      final previousIsAdjacent =
-          index > 0 &&
-          points[index].date.difference(points[index - 1].date).inDays == 1;
-      final nextIsAdjacent =
-          index + 1 < points.length &&
-          points[index + 1].date.difference(points[index].date).inDays == 1;
-      if (!previousIsAdjacent && !nextIsAdjacent) {
-        final point = points[index];
-        canvas.drawCircle(
-          Offset(layout.x(point.date), layout.y(point.views)),
-          2,
-          line,
-        );
-      }
+      canvas.drawPath(path, line);
     }
 
     final point = highlighted;
     if (point != null) {
       final x = layout.x(point.date);
       final y = layout.y(point.views);
-      canvas.drawLine(
-        Offset(x, plot.top),
-        Offset(x, plot.bottom),
-        Paint()..color = const Color(0xFF8F96A0),
-      );
+      final guide = Paint()
+        ..color = AppTypography.reelChartGuideColor
+        ..strokeWidth = 1.5;
+      for (var dy = plot.top; dy < plot.bottom; dy += 7) {
+        canvas.drawLine(
+          Offset(x, dy),
+          Offset(x, math.min(dy + 4, plot.bottom)),
+          guide,
+        );
+      }
       canvas.drawCircle(Offset(x, y), 5, Paint()..color = Colors.white);
       canvas.drawCircle(Offset(x, y), 4, Paint()..color = line.color);
     }

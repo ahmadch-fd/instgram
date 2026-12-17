@@ -7,6 +7,7 @@ import 'package:instagram/Core/app.dart';
 import 'package:instagram/Models/reel.dart';
 import 'package:instagram/Models/reel_view_history.dart';
 import 'package:instagram/Repository/profile_reels_repository.dart';
+import 'package:instagram/Res/app_typography.dart';
 import 'package:instagram/Res/reel_formatters.dart';
 import 'package:instagram/View/Profile/profile_screen.dart';
 import 'package:instagram/View/Reels/reel_insights_screen.dart';
@@ -29,6 +30,8 @@ void main() {
   ) async {
     setViewport(tester, const Size(390, 540));
     await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('launch-instagram-button')));
     await tester.pumpAndSettle();
 
     final profile = find.byType(ProfileScreen);
@@ -88,6 +91,8 @@ void main() {
       tester.view.padding = const FakeViewPadding(top: 24);
       addTearDown(tester.view.resetPadding);
       await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('launch-instagram-button')));
       await tester.pumpAndSettle();
 
       final reel = demoProfileReels[index];
@@ -361,6 +366,8 @@ void main() {
       tester.view.padding = const FakeViewPadding(top: 26, bottom: 20);
       addTearDown(tester.view.resetPadding);
       await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('launch-instagram-button')));
       await tester.pumpAndSettle();
 
       final reel = demoProfileReels.first;
@@ -719,7 +726,10 @@ void main() {
 
           final chart = find.byType(ReelLikeTimingChart);
           final chartWidget = tester.widget<ReelLikeTimingChart>(chart);
-          expect(ReelLikeTimingChart.accentColor, const Color(0xFFC000A8));
+          expect(
+            ReelLikeTimingChart.accentColor,
+            AppTypography.reelChartAccentColor,
+          );
           expect(ReelLikeTimingChart.gridlineColor, const Color(0xFFE8EBEF));
           expect(chartWidget.durationSeconds, reel.durationSeconds);
           expect(
@@ -735,7 +745,8 @@ void main() {
             const ValueKey('reel-like-timing-tooltip'),
           );
           expect(tooltip, findsOneWidget);
-          expect(find.text('0:13 · 39%'), findsOneWidget);
+          expect(find.text('39%'), findsOneWidget);
+          expect(find.text('0:13'), findsOneWidget);
           final tooltipBounds = tester.getRect(tooltip);
           final chartBounds = tester.getRect(
             find.byKey(const ValueKey('reel-like-timing-chart')),
@@ -1116,7 +1127,7 @@ void main() {
         final section = find.byType(ReelAudienceSection);
         final heading = find.text('Who viewed your reel');
         expect(tester.getTopLeft(heading).dx, 16);
-        expect(find.text('Sample metrics'), findsOneWidget);
+        expect(find.text('Sample metrics'), findsNothing);
         expect(find.text('58.0%'), findsOneWidget);
         expect(find.text('42.0%'), findsOneWidget);
         expect(
@@ -1170,7 +1181,7 @@ void main() {
                 find.byKey(const ValueKey('audience-fill-Followers')),
               )
               .color,
-          const Color(0xFFC000A8),
+          AppTypography.reelChartAccentColor,
         );
         expect(
           tester
@@ -1367,10 +1378,7 @@ void main() {
           audienceDetailsState: ReelAudienceDetailsState.available,
           audienceDemographics: {
             ReelAudienceCategory.country: [
-              ReelAudienceDemographic(
-                label: 'United States',
-                percentage: 44.1,
-              ),
+              ReelAudienceDemographic(label: 'United States', percentage: 44.1),
             ],
             ReelAudienceCategory.age: [
               ReelAudienceDemographic(label: '25-34', percentage: 54.2),
@@ -1415,7 +1423,10 @@ void main() {
           expect(
             tester
                 .widgetList<ChoiceChip>(
-                  find.descendant(of: section, matching: find.byType(ChoiceChip)),
+                  find.descendant(
+                    of: section,
+                    matching: find.byType(ChoiceChip),
+                  ),
                 )
                 .map((chip) => (chip.label as Text).data),
             ['Age', 'Country', 'Gender'],
@@ -1434,31 +1445,37 @@ void main() {
           ];
           for (var index = 0; index < countries.length - 1; index++) {
             expect(
-              tester.getTopLeft(
-                find.byKey(
-                  ValueKey(
-                    'audience-detail-country-row-${countries[index]}',
-                  ),
-                ),
-              ).dy,
-              lessThan(
-                tester.getTopLeft(
-                  find.byKey(
-                    ValueKey(
-                      'audience-detail-country-row-${countries[index + 1]}',
+              tester
+                  .getTopLeft(
+                    find.byKey(
+                      ValueKey(
+                        'audience-detail-country-row-${countries[index]}',
+                      ),
                     ),
-                  ),
-                ).dy,
+                  )
+                  .dy,
+              lessThan(
+                tester
+                    .getTopLeft(
+                      find.byKey(
+                        ValueKey(
+                          'audience-detail-country-row-${countries[index + 1]}',
+                        ),
+                      ),
+                    )
+                    .dy,
               ),
             );
           }
           expect(find.text('44.1%'), findsOneWidget);
           expect(
-            tester.widget<FractionallySizedBox>(
-              find.byKey(
-                const ValueKey('audience-detail-country-fraction-India'),
-              ),
-            ).widthFactor,
+            tester
+                .widget<FractionallySizedBox>(
+                  find.byKey(
+                    const ValueKey('audience-detail-country-fraction-India'),
+                  ),
+                )
+                .widthFactor,
             closeTo(0.257, 0.0001),
           );
 
@@ -1470,33 +1487,38 @@ void main() {
             tester.widget<ReelAudienceSection>(section).selectedCategory,
             ReelAudienceCategory.age,
           );
-          expect(
-            tester.widget<ChoiceChip>(ageChip).selected,
-            isTrue,
-          );
+          expect(tester.widget<ChoiceChip>(ageChip).selected, isTrue);
           final ageLabels = ['13-17', '18-24', '25-34', '35-44', '45-54'];
           for (var index = 0; index < ageLabels.length - 1; index++) {
             expect(
-              tester.getTopLeft(
-                find.byKey(
-                  ValueKey('audience-detail-age-row-${ageLabels[index]}'),
-                ),
-              ).dy,
+              tester
+                  .getTopLeft(
+                    find.byKey(
+                      ValueKey('audience-detail-age-row-${ageLabels[index]}'),
+                    ),
+                  )
+                  .dy,
               lessThan(
-                tester.getTopLeft(
-                  find.byKey(
-                    ValueKey('audience-detail-age-row-${ageLabels[index + 1]}'),
-                  ),
-                ).dy,
+                tester
+                    .getTopLeft(
+                      find.byKey(
+                        ValueKey(
+                          'audience-detail-age-row-${ageLabels[index + 1]}',
+                        ),
+                      ),
+                    )
+                    .dy,
               ),
             );
           }
           expect(
-            tester.widget<FractionallySizedBox>(
-              find.byKey(
-                const ValueKey('audience-detail-age-fraction-25-34'),
-              ),
-            ).widthFactor,
+            tester
+                .widget<FractionallySizedBox>(
+                  find.byKey(
+                    const ValueKey('audience-detail-age-fraction-25-34'),
+                  ),
+                )
+                .widthFactor,
             closeTo(0.402, 0.0001),
           );
 
@@ -1527,9 +1549,7 @@ void main() {
       reel: demoProfileReels[1],
       entryMode: ReelInsightsEntryMode.dashboard,
     );
-    final genderChip = find.byKey(
-      const ValueKey('audience-category-gender'),
-    );
+    final genderChip = find.byKey(const ValueKey('audience-category-gender'));
     await revealOverviewChild(tester, genderChip);
     await tester.tap(genderChip);
     await tester.pumpAndSettle();
@@ -1641,6 +1661,7 @@ void main() {
       ) async {
         setViewport(tester, Size(width, 900), scale: scale);
         await openInsights(tester);
+        expect(find.text('Demo analytics'), findsOneWidget);
         await showOverviewContent(tester);
 
         final chart = find.byType(ReelViewsChart);
@@ -1651,9 +1672,13 @@ void main() {
           of: chartSection,
           matching: find.text('Sample metrics'),
         );
-        expect(sampleLabel, findsOneWidget);
+        expect(sampleLabel, findsNothing);
 
-        Future<void> checkTooltip(String label, {required bool atEnd}) async {
+        Future<void> checkTooltip(
+          String value,
+          String date, {
+          required bool atEnd,
+        }) async {
           await revealOverviewChild(tester, plot);
           final bounds = tester.getRect(plot);
           await tester.tapAt(
@@ -1663,15 +1688,21 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final tooltip = tester.getRect(find.text(label));
+          final tooltip = tester.getRect(
+            find.descendant(of: chart, matching: find.text(value)),
+          );
+          expect(
+            find.descendant(of: chart, matching: find.text(date)),
+            findsOneWidget,
+          );
           final chartBounds = tester.getRect(chart);
           expect(tooltip.left, greaterThanOrEqualTo(chartBounds.left));
           expect(tooltip.right, lessThanOrEqualTo(chartBounds.right));
           expect(tooltip.bottom, lessThanOrEqualTo(chartBounds.bottom));
         }
 
-        await checkTooltip('Nov 25 · 0 views', atEnd: false);
-        await checkTooltip('Dec 5 · 805,721 views', atEnd: true);
+        await checkTooltip('0', 'Nov 25', atEnd: false);
+        await checkTooltip('805,721', 'Dec 5', atEnd: true);
 
         final bounds = tester.getRect(plot);
         await tester.dragFrom(
@@ -1679,7 +1710,18 @@ void main() {
           Offset(6 - bounds.width, 0),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Nov 25 · 0 views'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('reel-views-tooltip')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: chart, matching: find.text('0')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: chart, matching: find.text('Nov 25')),
+          findsOneWidget,
+        );
         expect(DefaultTabController.of(tester.element(plot)).index, 0);
 
         for (final (chip, count) in [
@@ -1692,13 +1734,16 @@ void main() {
           await tester.tap(filter);
           await tester.pumpAndSettle();
           expect(
-            find.descendant(of: chart, matching: find.textContaining(' views')),
+            find.descendant(
+              of: chart,
+              matching: find.byKey(const ValueKey('reel-views-tooltip')),
+            ),
             findsNothing,
           );
           final selected = tester.widget<ReelViewsChart>(chart);
           expect(selected.start, range.start);
           expect(selected.end, range.end);
-          await checkTooltip('Dec 5 · $count views', atEnd: true);
+          await checkTooltip(count, 'Dec 5', atEnd: true);
         }
         expect(tester.takeException(), isNull);
       });
@@ -1753,7 +1798,7 @@ void main() {
         );
         expect(
           find.descendant(of: section, matching: find.text('Sample metrics')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(tester.getTopLeft(find.text('What impacts your views')).dx, 16);
         expect(tester.getRect(section).right, closeTo(width - 16, 0.01));
@@ -1994,6 +2039,7 @@ void main() {
       ) async {
         setViewport(tester, Size(width, 844), scale: scale);
         await openInsights(tester);
+        expect(find.text('Demo analytics'), findsOneWidget);
         await showImpactContent(tester);
 
         final heading = find.text('Top sources of views');
@@ -2002,7 +2048,7 @@ void main() {
         expect(tester.getTopLeft(heading).dx, 16);
         expect(
           find.descendant(of: section, matching: find.text('Sample metrics')),
-          findsOneWidget,
+          findsNothing,
         );
         final infoIcon = find.descendant(
           of: section,
@@ -2197,11 +2243,46 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(plot);
       await tester.pumpAndSettle();
-      expect(find.textContaining(' · 0 views'), findsOneWidget);
+      expect(find.byKey(const ValueKey('reel-views-tooltip')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('reel-views-tooltip')),
+          matching: find.text('0'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Sample metrics'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets(
+    'Demo reel hides generated single-point chart and sample analytics',
+    (tester) async {
+      setViewport(tester, const Size(390, 844));
+      final singlePointReel = Reel(
+        id: 'sample-single-point',
+        videoUrl: 'https://example.com/reel.mp4',
+        thumbnailUrl: 'https://example.com/reel.png',
+        viewCount: 600000,
+        isDemo: true,
+        insights: ReelInsights(
+          viewHistory: ReelViewHistory(
+            all: ReelViewSeries([
+              ReelViewPoint(DateTime.utc(2026, 11, 30), 600000),
+            ]),
+          ),
+        ),
+      );
+      await openInsights(tester, reel: singlePointReel);
+      await showOverviewContent(tester);
+
+      expect(find.byType(ReelViewsChart), findsNothing);
+      expect(find.text('No analytics available'), findsOneWidget);
+      expect(find.text('Demo analytics'), findsNothing);
+      expect(find.text('600,000'), findsNothing);
+    },
+  );
 }
 
 Future<void> showOverviewContent(WidgetTester tester) async {

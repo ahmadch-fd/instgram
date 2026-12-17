@@ -11,6 +11,7 @@ class ReelAudienceSection extends StatelessWidget {
     this.reel,
     this.heading = 'Who viewed your reel',
     this.breakdown,
+    this.totalCount,
     this.detailsState,
     this.demographics,
     this.isSample,
@@ -21,6 +22,7 @@ class ReelAudienceSection extends StatelessWidget {
   final Reel? reel;
   final String heading;
   final ReelAudienceBreakdown? breakdown;
+  final int? totalCount;
   final ReelAudienceDetailsState? detailsState;
   final Map<ReelAudienceCategory, List<ReelAudienceDemographic>>? demographics;
   final bool? isSample;
@@ -46,22 +48,25 @@ class ReelAudienceSection extends StatelessWidget {
         demographics ?? insights?.audienceDemographics ?? const {};
     final followersPercentage = audienceBreakdown?.followersPercentage;
     final nonFollowersPercentage = audienceBreakdown?.nonFollowersPercentage;
+    final isRecordedZero =
+        audienceBreakdown != null &&
+        audienceBreakdown.total == 0 &&
+        audienceBreakdown.followers == 0 &&
+        audienceBreakdown.nonFollowers == 0;
+    final effectiveTotal =
+        audienceBreakdown?.total ?? totalCount ?? reel?.viewCount;
+    final hasTotalWithoutSplit =
+        (followersPercentage == null || nonFollowersPercentage == null) &&
+        !isRecordedZero &&
+        effectiveTotal != null &&
+        effectiveTotal > 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ReelInsightsSectionHeading(heading),
-        if (isSample ?? reel?.isDemo ?? false) ...[
-          SizedBox(height: 8.w),
-          Text('Sample metrics', style: AppTypography.reelSummaryLabel),
-        ],
         SizedBox(height: 32.w),
-        if (followersPercentage == null || nonFollowersPercentage == null)
-          Text(
-            'No audience breakdown available',
-            style: AppTypography.reelSummaryLabel,
-          )
-        else ...[
+        if (followersPercentage != null && nonFollowersPercentage != null) ...[
           _AudiencePercentageRow(
             label: 'Followers',
             percentage: followersPercentage,
@@ -73,7 +78,25 @@ class ReelAudienceSection extends StatelessWidget {
             percentage: nonFollowersPercentage,
             color: AppTypography.reelChartSecondaryAccentColor,
           ),
-        ],
+        ] else if (isRecordedZero) ...[
+          const _AudiencePercentageRow(
+            label: 'Followers',
+            percentage: 0,
+            color: AppTypography.reelChartAccentColor,
+          ),
+          SizedBox(height: 20.w),
+          const _AudiencePercentageRow(
+            label: 'Non-followers',
+            percentage: 0,
+            color: AppTypography.reelChartSecondaryAccentColor,
+          ),
+        ] else if (hasTotalWithoutSplit)
+          const _AudienceUnavailableBar()
+        else
+          Text(
+            'No audience breakdown available',
+            style: AppTypography.reelSummaryLabel,
+          ),
         SizedBox(height: 32.w),
         const ReelInsightsSectionHeading('Audience details'),
         SizedBox(height: 16.w),
@@ -222,12 +245,13 @@ class _AudiencePercentageRow extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const ColoredBox(color: Color(0xFFE7E8EA)),
+            const ColoredBox(color: AppTypography.reelChartTrackColor),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: FractionallySizedBox(
                 key: ValueKey('$keyPrefix-fraction-$label'),
                 widthFactor: (percentage / 100).clamp(0, 1).toDouble(),
+                heightFactor: 1.0,
                 child: ColoredBox(
                   key: ValueKey('$keyPrefix-fill-$label'),
                   color: color,
@@ -279,6 +303,33 @@ class _AudiencePercentageRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AudienceUnavailableBar extends StatelessWidget {
+  const _AudienceUnavailableBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const ValueKey('audience-split-unavailable'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4.r),
+          child: const SizedBox(
+            height: 8,
+            width: double.infinity,
+            child: ColoredBox(color: Color(0xFF9A9AA3)),
+          ),
+        ),
+        SizedBox(height: 8.w),
+        Text(
+          'Audience split unavailable',
+          style: AppTypography.reelSummaryLabel,
+        ),
+      ],
     );
   }
 }

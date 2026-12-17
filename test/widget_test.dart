@@ -179,6 +179,8 @@ void main() {
 
         app.main();
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('launch-instagram-button')));
+        await tester.pumpAndSettle();
 
         final card = find.byType(ProfileDashboardCard);
         final scrollable = find
@@ -296,6 +298,8 @@ void main() {
         addTearDown(tester.view.resetPadding);
         app.main();
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('launch-instagram-button')));
+        await tester.pumpAndSettle();
 
         final bar = find.byType(ProfileTopBar);
         final username = find.text('regitmatrix');
@@ -380,6 +384,10 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     app.main();
     await tester.pump();
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('launch-instagram-button')));
+    await tester.pumpAndSettle();
 
     for (final (width, scale) in [
       (320.0, 1.0),
@@ -473,7 +481,7 @@ void main() {
           12,
           FontWeight.w400,
         ),
-        (find.text('Sample reels'), 11.5, FontWeight.w400),
+        (find.text('Demo analytics'), 11.5, FontWeight.w400),
       ]) {
         final paragraph = tester.renderObject<RenderParagraph>(finder);
         final style = paragraph.text.style!;
@@ -647,6 +655,8 @@ void main() {
 
 Future<void> openDashboard(WidgetTester tester) async {
   app.main();
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('launch-instagram-button')));
   await tester.pumpAndSettle();
   final card = find.byType(ProfileDashboardCard);
   await tester.ensureVisible(card);

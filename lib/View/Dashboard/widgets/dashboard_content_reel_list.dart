@@ -2,24 +2,36 @@ import 'dart:math' as math;
 
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../Models/dashboard_summary.dart';
 import '../../../Models/reel.dart';
-import '../../../Repository/profile_reels_repository.dart';
 import '../../../Res/app_typography.dart';
 import '../../../Res/reel_formatters.dart';
 import '../../Reels/reel_insights_screen.dart';
 import '../../Reels/widgets/reel_asset_icon.dart';
+import '../../Reels/widgets/reel_poster_image.dart';
 import '../../../View_Model/provider/dashboard_summary_provider.dart';
+import '../../../View_Model/provider/profile_provider.dart';
 
 class DashboardContentReelList extends StatelessWidget {
   const DashboardContentReelList({super.key, required this.provider});
 
   final DashboardSummaryProvider provider;
 
+  ProfileProvider? _watchProfileProvider(BuildContext context) {
+    try {
+      return context.watch<ProfileProvider>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final reels = _filteredAndSortedReels();
+    final sourceReels =
+        _watchProfileProvider(context)?.activeProfile?.reels ?? const <Reel>[];
+    final reels = _filteredAndSortedReels(sourceReels);
     if (reels.isEmpty) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: 24.h),
@@ -56,7 +68,7 @@ class DashboardContentReelList extends StatelessWidget {
     );
   }
 
-  List<Reel> _filteredAndSortedReels() {
+  List<Reel> _filteredAndSortedReels(List<Reel> sourceReels) {
     final selectedType = provider.selectedContentFilter.contentType;
     if (selectedType != null && selectedType != DashboardContentType.reels) {
       return const [];
@@ -64,7 +76,7 @@ class DashboardContentReelList extends StatelessWidget {
 
     final period = provider.contentPeriod;
     final summaryEnd = provider.repository.summaryFor(period)?.trendEnd;
-    final latestPublishedAt = demoProfileReels
+    final latestPublishedAt = sourceReels
         .map((reel) => reel.publishedAt)
         .whereType<DateTime>()
         .fold<DateTime?>(null, (latest, date) {
@@ -76,7 +88,7 @@ class DashboardContentReelList extends StatelessWidget {
     final rangeStart = endDate.subtract(Duration(days: period.days - 1));
 
     final matches = <Reel>[
-      for (final reel in demoProfileReels)
+      for (final reel in sourceReels)
         if (reel.publishedAt case final publishedAt?)
           if (!_isBeforeDay(publishedAt, rangeStart) &&
               !_isAfterDay(publishedAt, endDate))
@@ -144,8 +156,8 @@ double _sharedMetricColumnWidth(
   final metricOption = option == DashboardContentSortOption.latest
       ? DashboardContentSortOption.views
       : option;
-  final valueStyle = AppTypography.profileStatValue.copyWith(fontSize: 15);
-  final labelStyle = AppTypography.profileNote.copyWith(fontSize: 11.5);
+  final valueStyle = AppTypography.profileStatValue.copyWith(fontSize: 14);
+  final labelStyle = AppTypography.profileNote.copyWith(fontSize: 11);
   var width = _measureTextWidth(context, metricOption.label, labelStyle);
   for (final reel in reels) {
     final value = _metricValue(reel, periodDays, metricOption);
@@ -176,19 +188,21 @@ class DashboardContentReelRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final title = reel.title ?? reel.caption ?? 'Untitled reel';
     final publishedDate = _formatPublishDate(reel.publishedAt);
-    final metrics = reel.metricsForPeriod(periodDays);
+    final metrics = reel.isDemo ? null : reel.metricsForPeriod(periodDays);
     final metricOption = sortOption == DashboardContentSortOption.latest
         ? DashboardContentSortOption.views
         : sortOption;
     final metricLabel = metricOption.label;
-    final metricValue = _metricValue(reel, periodDays, metricOption);
+    final metricValue = reel.isDemo
+        ? null
+        : _metricValue(reel, periodDays, metricOption);
     final displayValue = metricValue == null
         ? '—'
         : formatReelViews(metricValue);
     final metricValueStyle = AppTypography.profileStatValue.copyWith(
-      fontSize: 15,
+      fontSize: 14,
     );
-    final metricLabelStyle = AppTypography.profileNote.copyWith(fontSize: 11.5);
+    final metricLabelStyle = AppTypography.profileNote.copyWith(fontSize: 11);
     final dateStyle = AppTypography.profileNote.copyWith(
       fontSize: 12,
       fontWeight: FontWeight.w400,
@@ -211,7 +225,6 @@ class DashboardContentReelRow extends StatelessWidget {
       'Comments ${formatReelMetric(metrics?.comments)}',
       'Shares ${formatReelMetric(metrics?.shares)}',
       '$metricLabel ${formatReelMetric(metricValue)}',
-      if (reel.isDemo) 'sample reel',
     ].join(', ');
 
     return LayoutBuilder(
@@ -354,10 +367,10 @@ class _ReelThumbnail extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.network(
-              reel.thumbnailUrl,
+            ReelPosterImage(
+              thumbnailUrl: reel.thumbnailUrl,
               fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => const ColoredBox(
+              placeholder: const ColoredBox(
                 color: Color(0xFFF0F1F3),
                 child: Center(
                   child: Icon(Icons.movie_outlined, color: Color(0xFF8A8D94)),
@@ -402,9 +415,9 @@ class _ReelDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final titleStyle = AppTypography.profileDisplayName.copyWith(
-      fontSize: 14.5,
+      fontSize: 13.5,
     );
-    final engagementStyle = AppTypography.profileNote.copyWith(fontSize: 12.5);
+    final engagementStyle = AppTypography.profileNote.copyWith(fontSize: 12);
     final engagementIconColor = const Color(0xFF707782);
 
     return Column(
@@ -483,8 +496,10 @@ class _ReelEngagementCount extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.centerStart,
             child: Text(
-              value == null ? '—' : formatReelViews(value!),
+              value == null ? '—' : formatCompactCount(value!),
               style: style,
+              maxLines: 1,
+              softWrap: false,
             ),
           ),
         ),

@@ -57,10 +57,6 @@ class ReelViewImpacts extends StatelessWidget {
           _ImpactRow(metric: metrics[index]),
           if (index != metrics.length - 1) const SizedBox(height: 16),
         ],
-        if (reel.isDemo) ...[
-          const SizedBox(height: 8),
-          Text('Sample metrics', style: AppTypography.reelSummaryLabel),
-        ],
       ],
     );
   }

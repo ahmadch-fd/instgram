@@ -24,7 +24,10 @@ class _DashboardHomeContent extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<DashboardSummaryProvider>(
       builder: (context, summaryProvider, _) {
-        final summary = summaryProvider.summary;
+        final rawSummary = summaryProvider.summary;
+        final summary = (rawSummary != null && !rawSummary.isSample)
+            ? rawSummary
+            : null;
         return ColoredBox(
           key: const ValueKey('dashboard-home-background'),
           color: Colors.white,
@@ -120,9 +123,10 @@ class _DashboardToolsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final labelStyle = AppTypography.profileDisplayName;
     final textScaler = MediaQuery.textScalerOf(context);
-    final scaledFontSize = textScaler.scale(labelStyle.fontSize ?? 15);
-    final minimumTileWidth =
-        100 + math.max(0, scaledFontSize - (labelStyle.fontSize ?? 15)) * 1.25;
+    final boldText = MediaQuery.boldTextOf(context);
+    final measuredLabelStyle = boldText
+        ? labelStyle.copyWith(fontWeight: FontWeight.bold)
+        : labelStyle;
     final tilePadding = 12.w;
     final spacing = 12.w;
 
@@ -166,22 +170,44 @@ class _DashboardToolsPanel extends StatelessWidget {
             SizedBox(height: 8.h),
             LayoutBuilder(
               builder: (context, constraints) {
-                final columns =
-                    ((constraints.maxWidth + spacing) /
-                            (minimumTileWidth + spacing))
-                        .floor()
-                        .clamp(1, 3)
-                        .toInt();
-                final tileWidth =
-                    (constraints.maxWidth - spacing * (columns - 1)) / columns;
                 final painter = TextPainter(
                   textDirection: Directionality.of(context),
                   textScaler: textScaler,
                   locale: Localizations.maybeLocaleOf(context),
                 );
+                var widestWordWidth = 0.0;
+                for (final tool in _tools) {
+                  for (final word in tool.label.split(RegExp(r'\s+'))) {
+                    painter.text = TextSpan(
+                      text: word,
+                      style: measuredLabelStyle,
+                    );
+                    painter.layout();
+                    widestWordWidth = math.max(
+                      widestWordWidth,
+                      painter.width.ceilToDouble(),
+                    );
+                  }
+                }
+                var columns = 1;
+                for (final candidate in const [3, 2, 1]) {
+                  final candidateWidth =
+                      (constraints.maxWidth - spacing * (candidate - 1)) /
+                      candidate;
+                  if (candidateWidth - tilePadding * 2 >= widestWordWidth &&
+                      candidateWidth >= 92) {
+                    columns = candidate;
+                    break;
+                  }
+                }
+                final tileWidth =
+                    (constraints.maxWidth - spacing * (columns - 1)) / columns;
                 var maxLabelHeight = 0.0;
                 for (final tool in _tools) {
-                  painter.text = TextSpan(text: tool.label, style: labelStyle);
+                  painter.text = TextSpan(
+                    text: tool.label,
+                    style: measuredLabelStyle,
+                  );
                   painter.layout(maxWidth: tileWidth - tilePadding * 2);
                   maxLabelHeight = math.max(
                     maxLabelHeight,
@@ -414,18 +440,75 @@ class _SummaryHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Text('Summary', style: AppTypography.dashboardSummaryHeading),
-        ),
-        DashboardPeriodPicker(
-          period: provider.period,
-          supportedPeriods: provider.supportedPeriods,
-          onSelected: provider.selectPeriod,
-        ),
-      ],
+    final textScaler = MediaQuery.textScalerOf(context);
+    final boldText = MediaQuery.boldTextOf(context);
+    final headingStyle = AppTypography.dashboardSummaryHeading;
+    final periodStyle = AppTypography.dashboardPeriodSelector;
+    final measuredHeadingStyle = boldText
+        ? headingStyle.copyWith(fontWeight: FontWeight.bold)
+        : headingStyle;
+    final measuredPeriodStyle = boldText
+        ? periodStyle.copyWith(fontWeight: FontWeight.bold)
+        : periodStyle;
+    final gap = 12.w;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: textScaler,
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: 1,
+        );
+        painter.text = TextSpan(text: 'Summary', style: measuredHeadingStyle);
+        painter.layout();
+        final headingWidth = painter.width.ceilToDouble();
+
+        painter.text = TextSpan(
+          text: provider.period.label,
+          style: measuredPeriodStyle,
+        );
+        painter.layout();
+        final periodWidth = painter.width.ceilToDouble();
+        painter.dispose();
+
+        final pickerWidth = math.max(48.0, periodWidth + 4.w + 22.r);
+        final singleRowFits =
+            headingWidth + gap + pickerWidth <= constraints.maxWidth;
+
+        if (singleRowFits) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: Text('Summary', style: headingStyle)),
+              DashboardPeriodPicker(
+                period: provider.period,
+                supportedPeriods: provider.supportedPeriods,
+                onSelected: provider.selectPeriod,
+              ),
+            ],
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Summary', style: headingStyle),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                child: DashboardPeriodPicker(
+                  period: provider.period,
+                  supportedPeriods: provider.supportedPeriods,
+                  onSelected: provider.selectPeriod,
+                  wrapLabel: true,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -436,12 +519,64 @@ class _SummaryCards extends StatelessWidget {
   final DashboardSummary summary;
   final DashboardSummaryPeriod period;
 
+  bool _columnsFit(BuildContext context, double maxWidth) {
+    if (maxWidth < 350) return false;
+    final textScaler = MediaQuery.textScalerOf(context);
+    if (textScaler.scale(16) <= 18) return true;
+    final leftInner = (maxWidth - 12.w) * 11 / 20 - 32.w;
+    final rightInner = (maxWidth - 12.w) * 9 / 20 - 32.w;
+    if (leftInner <= 0 || rightInner <= 0) return false;
+
+    final boldText = MediaQuery.boldTextOf(context);
+    TextStyle resolve(TextStyle s) =>
+        boldText ? s.copyWith(fontWeight: FontWeight.bold) : s;
+
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: textScaler,
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 1,
+    );
+
+    bool fits(String text, TextStyle style, double width) {
+      painter.text = TextSpan(text: text, style: resolve(style));
+      painter.layout();
+      return painter.width.ceilToDouble() <= width;
+    }
+
+    final viewsValueFits = fits(
+      formatReelMetric(summary.views),
+      AppTypography.dashboardMetricValue,
+      leftInner,
+    );
+    final followersValueFits = fits(
+      formatReelMetric(summary.followers),
+      AppTypography.dashboardMetricValue,
+      rightInner,
+    );
+    final netFollowersValueFits = fits(
+      formatReelMetric(summary.netFollowers),
+      AppTypography.dashboardMetricValue,
+      rightInner,
+    );
+    final netFollowersLabelFits = fits(
+      'Net followers',
+      AppTypography.dashboardMetricLabel,
+      rightInner,
+    );
+    painter.dispose();
+
+    return viewsValueFits &&
+        followersValueFits &&
+        netFollowersValueFits &&
+        netFollowersLabelFits;
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final largeText = MediaQuery.textScalerOf(context).scale(16) > 21;
-        final stacked = constraints.maxWidth < 350 || largeText;
+        final stacked = !_columnsFit(context, constraints.maxWidth);
         final points = summary.viewsTrend;
         final viewsWidth = stacked
             ? constraints.maxWidth
@@ -640,7 +775,7 @@ class _UnavailableSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     return _CardSurface(
       child: Text(
-        'Summary data unavailable for this period',
+        'No analytics available',
         style: AppTypography.dashboardMetricComparison,
       ),
     );

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,15 +21,15 @@ class ReelViewSourcesSection extends StatelessWidget {
     orderedSources.sort(
       (first, second) => second.percentage.compareTo(first.percentage),
     );
+    final percentageStyle = AppTypography.reelImpactLabel;
+    final maxPercentageWidth = orderedSources.isEmpty
+        ? 0.0
+        : _measureMaxPercentageWidth(context, orderedSources, percentageStyle);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const ReelInsightsSectionHeading('Top sources of views'),
-        if (reel.isDemo) ...[
-          SizedBox(height: 8.w),
-          Text('Sample metrics', style: AppTypography.reelSummaryLabel),
-        ],
         SizedBox(height: 24.w),
         if (orderedSources.isEmpty)
           Text(
@@ -39,6 +41,7 @@ class ReelViewSourcesSection extends StatelessWidget {
             _ViewSourceRow(
               key: ValueKey('view-source-${orderedSources[index].label}'),
               source: orderedSources[index],
+              percentageColumnWidth: maxPercentageWidth,
             ),
             if (index != orderedSources.length - 1) SizedBox(height: 16.w),
           ],
@@ -85,28 +88,45 @@ class ReelViewSourcesSection extends StatelessWidget {
       ],
     );
   }
+
+  double _measureMaxPercentageWidth(
+    BuildContext context,
+    List<ReelViewSource> sources,
+    TextStyle style,
+  ) {
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    );
+    var widest = 0.0;
+    for (final source in sources) {
+      painter.text = TextSpan(
+        text: '${source.percentage.toStringAsFixed(1)}%',
+        style: DefaultTextStyle.of(context).style.merge(style),
+      );
+      painter.layout();
+      widest = math.max(widest, painter.width.ceilToDouble());
+    }
+    painter.dispose();
+    return widest;
+  }
 }
 
 class _ViewSourceRow extends StatelessWidget {
-  const _ViewSourceRow({super.key, required this.source});
+  const _ViewSourceRow({
+    super.key,
+    required this.source,
+    required this.percentageColumnWidth,
+  });
 
   final ReelViewSource source;
+  final double percentageColumnWidth;
 
   @override
   Widget build(BuildContext context) {
     final percentageText = '${source.percentage.toStringAsFixed(1)}%';
     final percentageStyle = AppTypography.reelImpactLabel;
-    final textPainter = TextPainter(
-      text: TextSpan(
-        text: percentageText,
-        style: DefaultTextStyle.of(context).style.merge(percentageStyle),
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      locale: Localizations.maybeLocaleOf(context),
-    )..layout();
-    final percentageWidth = textPainter.width.ceilToDouble();
-    textPainter.dispose();
     final progress = (source.percentage / 100).clamp(0.0, 1.0).toDouble();
 
     Widget track() => ClipRRect(
@@ -117,17 +137,19 @@ class _ViewSourceRow extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const ColoredBox(color: Color(0xFFE7E8EA)),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FractionallySizedBox(
-                widthFactor: progress,
-                child: const ColoredBox(
-                  key: ValueKey('view-source-fill'),
-                  color: AppTypography.reelChartAccentColor,
+            const ColoredBox(color: AppTypography.reelChartTrackColor),
+            if (progress > 0)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FractionallySizedBox(
+                  widthFactor: progress,
+                  heightFactor: 1.0,
+                  child: ColoredBox(
+                    key: ValueKey('view-source-fill-${source.label}'),
+                    color: AppTypography.reelChartAccentColor,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -142,7 +164,7 @@ class _ViewSourceRow extends StatelessWidget {
           builder: (context, constraints) {
             final gap = 12.w;
             final canShowSideBySide =
-                constraints.maxWidth >= percentageWidth + gap + 80.w;
+                constraints.maxWidth >= percentageColumnWidth + gap + 80.w;
             if (!canShowSideBySide) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -161,7 +183,14 @@ class _ViewSourceRow extends StatelessWidget {
               children: [
                 Expanded(child: track()),
                 SizedBox(width: gap),
-                Text(percentageText, style: percentageStyle),
+                SizedBox(
+                  width: percentageColumnWidth,
+                  child: Text(
+                    percentageText,
+                    textAlign: TextAlign.end,
+                    style: percentageStyle,
+                  ),
+                ),
               ],
             );
           },

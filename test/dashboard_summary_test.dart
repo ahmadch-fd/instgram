@@ -108,14 +108,33 @@ void main() {
     final plot = find.byKey(const ValueKey('reel-views-plot'));
     await tester.tapAt(tester.getCenter(plot));
     await tester.pumpAndSettle();
-    expect(find.textContaining(' views'), findsOneWidget);
+    final tooltipFinder = find.byKey(const ValueKey('reel-views-tooltip'));
+    expect(tooltipFinder, findsOneWidget);
     final selectedPoint = tester
-        .widget<Text>(find.textContaining(' views'))
-        .data;
+        .widget<Semantics>(
+          find.descendant(
+            of: tooltipFinder,
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+          ),
+        )
+        .properties
+        .label;
     await tester.drag(plot, const Offset(70, 0));
     await tester.pumpAndSettle();
     expect(
-      tester.widget<Text>(find.textContaining(' views')).data,
+      tester
+          .widget<Semantics>(
+            find.descendant(
+              of: tooltipFinder,
+              matching: find.byWidgetPredicate(
+                (w) => w is Semantics && w.properties.liveRegion == true,
+              ),
+            ),
+          )
+          .properties
+          .label,
       isNot(selectedPoint),
     );
 
@@ -123,7 +142,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('30 days'));
     await tester.pumpAndSettle();
-    expect(find.textContaining(' views'), findsNothing);
+    expect(tooltipFinder, findsNothing);
     expect(_within(home, '1,889,968'), findsOneWidget);
 
     await tester.tap(find.text('30 days').first);
@@ -159,7 +178,8 @@ void main() {
     );
     expect(find.text('Who viewed your content'), findsOneWidget);
     expect(find.text('Who viewed your reel'), findsNothing);
-    expect(find.text('Sample metrics'), findsOneWidget);
+    expect(find.text('Demo analytics'), findsOneWidget);
+    expect(find.text('Sample metrics'), findsNothing);
     expect(find.text('63.2%'), findsOneWidget);
     expect(find.text('36.8%'), findsOneWidget);
     expect(provider.selectedAudienceCategory, ReelAudienceCategory.country);
@@ -240,9 +260,12 @@ void main() {
             findsOneWidget,
           );
         }
+        await tester.drag(page, const Offset(0, -400));
+        await tester.pumpAndSettle();
         await tester.ensureVisible(
           find.byKey(const ValueKey('audience-category-gender')),
         );
+        await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('audience-category-gender')),
         );
@@ -1422,7 +1445,8 @@ void main() {
     expect(chart.metricLabel, 'Views');
     expect(chart.start, DateTime.utc(2026, 11, 6));
     expect(chart.end, DateTime.utc(2026, 12, 5));
-    expect(_within(page, 'Sample data'), findsOneWidget);
+    expect(find.text('Demo analytics'), findsOneWidget);
+    expect(_within(page, 'Sample data'), findsNothing);
 
     final plot = find.descendant(
       of: chartFinder,
@@ -1431,8 +1455,15 @@ void main() {
     var plotRect = tester.getRect(plot);
     await tester.tapAt(Offset(plotRect.left + 2, plotRect.center.dy));
     await tester.pumpAndSettle();
-    var tooltip = find.text('Nov 6 · Views: 45,000');
+    var tooltip = find.descendant(
+      of: chartFinder,
+      matching: find.text('45,000'),
+    );
     expect(tooltip, findsOneWidget);
+    expect(
+      find.descendant(of: chartFinder, matching: find.text('Nov 6')),
+      findsWidgets,
+    );
     var tooltipRect = tester.getRect(tooltip);
     expect(tooltipRect.left, greaterThanOrEqualTo(plotRect.left - 0.01));
     expect(tooltipRect.right, lessThanOrEqualTo(plotRect.right + 0.01));
@@ -1440,8 +1471,12 @@ void main() {
     plotRect = tester.getRect(plot);
     await tester.tapAt(Offset(plotRect.right - 2, plotRect.center.dy));
     await tester.pumpAndSettle();
-    tooltip = find.text('Dec 5 · Views: 45,000');
+    tooltip = find.descendant(of: chartFinder, matching: find.text('45,000'));
     expect(tooltip, findsOneWidget);
+    expect(
+      find.descendant(of: chartFinder, matching: find.text('Dec 5')),
+      findsWidgets,
+    );
     tooltipRect = tester.getRect(tooltip);
     expect(tooltipRect.left, greaterThanOrEqualTo(plotRect.left - 0.01));
     expect(tooltipRect.right, lessThanOrEqualTo(plotRect.right + 0.01));
@@ -1449,7 +1484,10 @@ void main() {
     plotRect = tester.getRect(plot);
     await tester.tapAt(Offset(plotRect.left + 2, plotRect.center.dy));
     await tester.pumpAndSettle();
-    expect(find.text('Nov 6 · Views: 45,000'), findsOneWidget);
+    expect(
+      find.descendant(of: chartFinder, matching: find.text('45,000')),
+      findsOneWidget,
+    );
     plotRect = tester.getRect(plot);
     final longPress = await tester.startGesture(plotRect.center);
     await tester.pump(const Duration(milliseconds: 600));
@@ -1457,7 +1495,10 @@ void main() {
     await tester.pump();
     await longPress.up();
     await tester.pumpAndSettle();
-    expect(find.text('Dec 5 · Views: 45,000'), findsOneWidget);
+    expect(
+      find.descendant(of: chartFinder, matching: find.text('45,000')),
+      findsOneWidget,
+    );
 
     await tester.drag(page, const Offset(0, 1000));
     await tester.pumpAndSettle();
@@ -1473,7 +1514,10 @@ void main() {
       expect(chart.metricLabel, metric.label);
       expect(chart.points, equals(summary.performanceMetricTrend(metric)));
       expect(provider.selectedPerformanceMetric, metric);
-      expect(find.text('Dec 5 · Views: 45,000'), findsNothing);
+      expect(
+        find.descendant(of: chartFinder, matching: find.text('45,000')),
+        findsNothing,
+      );
     }
 
     final viewersCard = find.byKey(
@@ -1494,7 +1538,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Nov 6 · Viewers: 4,100'), findsOneWidget);
+    expect(
+      find.descendant(of: chartFinder, matching: find.text('4,100')),
+      findsOneWidget,
+    );
     chart = tester.widget<ReelViewsChart>(chartFinder);
     final dailyViewerCount = chart.points.fold<int>(
       0,
@@ -1517,7 +1564,10 @@ void main() {
       provider.selectedPerformanceMetric,
       DashboardPerformanceMetric.viewers,
     );
-    expect(find.text('Nov 6 · Viewers: 4,100'), findsNothing);
+    expect(
+      find.descendant(of: chartFinder, matching: find.text('4,100')),
+      findsNothing,
+    );
     expect(_within(viewersCard, '48,261'), findsOneWidget);
     chart = tester.widget<ReelViewsChart>(chartFinder);
     expect(
@@ -1573,7 +1623,14 @@ void main() {
         Offset(tester.getRect(plot).right - 2, tester.getRect(plot).center.dy),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Nov 8 · Views: 0'), findsOneWidget);
+      expect(
+        find.descendant(of: chartFinder, matching: find.text('0')),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(of: chartFinder, matching: find.text('Nov 8')),
+        findsWidgets,
+      );
 
       final viewersCard = find.byKey(
         const ValueKey('dashboard-performance-metric-viewers'),
@@ -1601,7 +1658,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Nov 7 · Viewers: 17'), findsOneWidget);
+      expect(
+        find.descendant(of: chartFinder, matching: find.text('17')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: chartFinder, matching: find.text('Nov 7')),
+        findsWidgets,
+      );
 
       final followerCard = find.byKey(
         const ValueKey('dashboard-performance-metric-followerViews'),
@@ -1727,7 +1791,8 @@ void main() {
         expect(panelRect.left, 0);
         expect(panelRect.right, width);
         expect(_within(panel, 'Views by content type'), findsOneWidget);
-        expect(_within(panel, 'Sample data'), findsOneWidget);
+        expect(_within(panel, 'Sample data'), findsNothing);
+        expect(find.text('Demo analytics'), findsOneWidget);
         expect(_within(panel, 'Followers'), findsNWidgets(2));
         expect(_within(panel, 'Non-followers'), findsNWidgets(2));
         expect(_within(panel, '918'), findsOneWidget);
@@ -2181,7 +2246,8 @@ void main() {
           tester.getRect(heading).left,
           closeTo(tester.getRect(viewsHeading).left, 0.5),
         );
-        expect(_within(panel, 'Sample data'), findsOneWidget);
+        expect(_within(panel, 'Sample data'), findsNothing);
+        expect(find.text('Demo analytics'), findsOneWidget);
         expect(tester.widget<Text>(heading).style?.fontFamily, 'Roboto');
 
         final infoSlot = find.byKey(

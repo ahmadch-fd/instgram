@@ -9,10 +9,12 @@ class ProfileDashboardCard extends StatelessWidget {
     super.key,
     required this.onTap,
     required this.viewsLast30Days,
+    this.isSample = false,
   });
 
   final VoidCallback onTap;
   final int? viewsLast30Days;
+  final bool isSample;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +42,9 @@ class ProfileDashboardCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${viewsLast30Days == null ? '—' : formatReelViews(viewsLast30Days!)} views in the last 30 days.',
+                        viewsLast30Days == null
+                            ? 'No analytics available'
+                            : '${formatReelViews(viewsLast30Days!)} views in the last 30 days.',
                         style: AppTypography.profileDashboardSubtitle,
                       ),
                     ],

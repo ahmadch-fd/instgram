@@ -1,7 +1,9 @@
 ﻿import 'package:material_ui/material_ui.dart';
 
-import 'Core/app.dart';  
+import 'Core/app.dart';
 
 void main() {
-  runApp(const MyApp());
-} 
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const MyApp());  
+}
+

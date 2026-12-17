@@ -1,23 +1,86 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../../Models/profile_record.dart';
 import '../../Models/reel.dart';
 import '../../Res/app_typography.dart';
 import '../../Res/reel_formatters.dart';
+import '../../View_Model/provider/profile_provider.dart';
 import '../Profile/widgets/profile_avatar.dart';
 import 'reel_insights_screen.dart';
 import 'widgets/reel_asset_icon.dart';
+import 'widgets/reel_video_player.dart';
 
 class ReelViewerScreen extends StatelessWidget {
   const ReelViewerScreen({super.key, required this.reel});
 
   final Reel reel;
 
+  Reel? _resolveReel(BuildContext context) {
+    try {
+      final provider = context.watch<ProfileProvider>();
+      final profile = provider.activeProfile;
+      if (profile != null) {
+        for (final item in profile.reels) {
+          if (item.id == reel.id) return item;
+        }
+      }
+      for (final candidate in provider.profiles) {
+        for (final item in candidate.reels) {
+          if (item.id == reel.id) return item;
+        }
+      }
+      return null;
+    } on ProviderNotFoundException {
+      // Standalone test without ProfileProvider.
+      return reel;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final activeReel = _resolveReel(context);
+    if (activeReel == null) {
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+        ),
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          body: SafeArea(
+            child: Column(
+              children: [
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back, color: Colors.white),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                ),
+                Expanded(
+                  child: Center(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 24.w),
+                      child: Text(
+                        'This reel is no longer available.',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.reelViewerCaption,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
         statusBarColor: Colors.transparent,
@@ -28,12 +91,15 @@ class ReelViewerScreen extends StatelessWidget {
         body: LayoutBuilder(
           builder: (context, constraints) => Column(
             children: [
-              Expanded(child: _ReelMedia(reel: reel)),
+              Expanded(child: _ReelMedia(reel: activeReel)),
               ConstrainedBox(
                 constraints: BoxConstraints(
                   maxHeight: constraints.maxHeight * 0.45,
                 ),
-                child: _ViewerFooter(viewCount: reel.viewCount),
+                child: _ViewerFooter(
+                  viewCount: activeReel.viewCount,
+                  isDemo: activeReel.isDemo,
+                ),
               ),
             ],
           ),
@@ -56,11 +122,15 @@ class _ReelMedia extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Image.network(
-          reel.thumbnailUrl,
-          fit: BoxFit.cover,
-          excludeFromSemantics: true,
-          errorBuilder: (_, _, _) => ColoredBox(
+        ReelVideoPlayer(
+          key: ValueKey(reel.id),
+          videoUrl: reel.videoUrl,
+          posterUrl: reel.thumbnailUrl,
+          audioFilePath: reel.audioFilePath,
+          audioStartPositionMs: reel.audioStartPositionMs,
+          musicVolume: reel.musicVolume,
+          originalVideoVolume: reel.originalVideoVolume,
+          posterFallback: ColoredBox(
             color: const Color(0xFF211B2D),
             child: Center(
               child: Padding(
@@ -189,19 +259,52 @@ class _ReelMetadata extends StatelessWidget {
 
   final Reel reel;
 
+  ProfileRecord? _resolveOwnerProfile(BuildContext context) {
+    try {
+      final provider = context.watch<ProfileProvider>();
+      final active = provider.activeProfile;
+      if (active != null && active.reels.any((r) => r.id == reel.id)) {
+        return active;
+      }
+      for (final profile in provider.profiles) {
+        if (profile.reels.any((r) => r.id == reel.id)) {
+          return profile;
+        }
+      }
+      if (active != null &&
+          reel.username != null &&
+          active.username == reel.username) {
+        return active;
+      }
+    } on ProviderNotFoundException {
+      return null;
+    }
+    return null;
+  }
+
+  ImageProvider? _resolveFallbackAvatar(String? path) {
+    final trimmed = path?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    if (trimmed.startsWith('assets/')) return AssetImage(trimmed);
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return NetworkImage(trimmed);
+    }
+    return FileImage(File(trimmed));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final avatarAsset = reel.avatarAsset;
+    final ownerProfile = _resolveOwnerProfile(context);
+    final photo =
+        ownerProfile?.resolvePhotoProvider() ??
+        _resolveFallbackAvatar(reel.avatarAsset);
     final caption = reel.caption;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            ProfileAvatar(
-              size: 36.r,
-              photo: avatarAsset == null ? null : AssetImage(avatarAsset),
-            ),
+            ProfileAvatar(size: 36.r, photo: photo),
             SizedBox(width: 8.w),
             Expanded(
               child: Column(
@@ -224,7 +327,7 @@ class _ReelMetadata extends StatelessWidget {
                       SizedBox(width: 3.w),
                       Expanded(
                         child: Text(
-                          reel.audioTitle ?? 'Original audio',
+                          reel.resolvedAudioLabel,
                           style: AppTypography.reelViewerSecondary,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -258,13 +361,13 @@ class _ActionRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final metrics = reel.metrics;
+    final metrics = reel.isDemo ? const ReelMetrics() : reel.metrics;
     final entries = [
-      ('Likes', ReelIcon.heart, formatReelMetric(metrics.likes)),
-      ('Comments', ReelIcon.comment, formatReelMetric(metrics.comments)),
-      ('Reposts', ReelIcon.repost, formatReelMetric(metrics.reposts)),
-      ('Shares', ReelIcon.send, formatReelMetric(metrics.shares)),
-      ('Saves', ReelIcon.bookmark, formatReelMetric(metrics.saves)),
+      ('Likes', ReelIcon.heart, metrics.likes),
+      ('Comments', ReelIcon.comment, metrics.comments),
+      ('Reposts', ReelIcon.repost, metrics.reposts),
+      ('Shares', ReelIcon.send, metrics.shares),
+      ('Saves', ReelIcon.bookmark, metrics.saves),
     ];
     final metricStyle = AppTypography.reelViewerMetric;
     final tallestIcon = entries
@@ -290,8 +393,9 @@ class _ActionRail extends StatelessWidget {
             ? metricStyle.copyWith(fontWeight: FontWeight.bold)
             : metricStyle;
         var countHeight = 0.0;
-        for (final (_, _, count) in entries) {
-          painter.text = TextSpan(text: count, style: measuredStyle);
+        for (final (_, _, rawCount) in entries) {
+          final display = rawCount == null ? '—' : formatCompactCount(rawCount);
+          painter.text = TextSpan(text: display, style: measuredStyle);
           painter.layout(maxWidth: constraints.maxWidth);
           countHeight = math.max(countHeight, painter.height);
         }
@@ -324,9 +428,9 @@ class _ActionRail extends StatelessWidget {
                       Column(
                         spacing: gap,
                         children: [
-                          for (final (label, icon, count) in entries)
+                          for (final (label, icon, rawCount) in entries)
                             Semantics(
-                              label: '$label, $count',
+                              label: '$label, ${formatReelMetric(rawCount)}',
                               excludeSemantics: true,
                               child: Padding(
                                 // Center differently shaped glyphs in the
@@ -349,10 +453,17 @@ class _ActionRail extends StatelessWidget {
                                       constraints: BoxConstraints(
                                         minHeight: countHeight,
                                       ),
-                                      child: Text(
-                                        count,
-                                        style: metricStyle,
-                                        textAlign: TextAlign.center,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          rawCount == null
+                                              ? '—'
+                                              : formatCompactCount(rawCount),
+                                          style: metricStyle,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          textAlign: TextAlign.center,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -384,7 +495,10 @@ class _ActionRail extends StatelessWidget {
               ),
             ),
             SizedBox(height: artworkInset),
-            _AudioArtwork(asset: reel.artworkAsset, size: artworkSize),
+            _AudioArtwork(
+              asset: reel.resolvedAudioCoverPath,
+              size: artworkSize,
+            ),
           ],
         );
       },
@@ -400,7 +514,7 @@ class _AudioArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final artwork = asset;
+    final artwork = asset?.trim();
     final colors = Theme.of(context).colorScheme;
     final fallback = ColoredBox(
       color: colors.surfaceContainerHighest,
@@ -412,20 +526,39 @@ class _AudioArtwork extends StatelessWidget {
         ),
       ),
     );
+    Widget content;
+    if (artwork == null || artwork.isEmpty) {
+      content = fallback;
+    } else if (artwork.startsWith('assets/')) {
+      content = Image.asset(
+        artwork,
+        fit: BoxFit.cover,
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    } else if (artwork.startsWith('http://') ||
+        artwork.startsWith('https://')) {
+      content = Image.network(
+        artwork,
+        fit: BoxFit.cover,
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    } else {
+      content = Image.file(
+        File(artwork),
+        fit: BoxFit.cover,
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
     return Semantics(
       label: 'Audio artwork',
       child: SizedBox.square(
         dimension: size,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(7.r),
-          child: artwork == null
-              ? fallback
-              : Image.asset(
-                  artwork,
-                  fit: BoxFit.cover,
-                  excludeFromSemantics: true,
-                  errorBuilder: (_, _, _) => fallback,
-                ),
+          child: content,
         ),
       ),
     );
@@ -433,9 +566,10 @@ class _AudioArtwork extends StatelessWidget {
 }
 
 class _ViewerFooter extends StatelessWidget {
-  const _ViewerFooter({required this.viewCount});
+  const _ViewerFooter({required this.viewCount, this.isDemo = false});
 
   final int viewCount;
+  final bool isDemo;
 
   @override
   Widget build(BuildContext context) {
@@ -478,7 +612,9 @@ class _ViewerFooter extends StatelessWidget {
                             flex: enlarged ? 1 : 2,
                             child: _FooterAction(
                               icon: Icons.visibility_outlined,
-                              label: '${formatReelViews(viewCount)} views',
+                              label: isDemo
+                                  ? 'No analytics available'
+                                  : '${formatReelViews(viewCount)} views',
                             ),
                           ),
                           const Expanded(

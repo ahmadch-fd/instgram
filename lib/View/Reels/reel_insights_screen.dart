@@ -3,12 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../Models/reel.dart';
-import '../../Repository/profile_reels_repository.dart';
 import '../../Res/app_typography.dart';
 import '../../Res/reel_formatters.dart';
+import '../../View_Model/provider/profile_provider.dart';
 import 'widgets/reel_asset_icon.dart';
+import 'widgets/reel_poster_image.dart';
 import 'widgets/reel_audience_section.dart';
 import 'widgets/reel_engagement_section.dart';
 import 'widgets/reel_insights_summary.dart';
@@ -40,23 +42,42 @@ class _ReelInsightsScreenState extends State<ReelInsightsScreen> {
 
   var _overviewFilter = ReelAudienceFilter.all;
   var _audienceCategory = ReelAudienceCategory.country;
-  late final List<Reel> _stripReels;
+  late List<Reel> _stripReels;
   late final ScrollController _stripController;
   late int _selectedIndex;
   late Reel _selectedReel;
   var _programmaticStripScroll = false;
 
+  List<Reel>? _providerReels(BuildContext context, {bool listen = false}) {
+    try {
+      final provider = listen
+          ? context.watch<ProfileProvider>()
+          : context.read<ProfileProvider>();
+      return provider.activeProfile?.reels ?? const <Reel>[];
+    } on ProviderNotFoundException {
+      // Standalone test without ProfileProvider.
+      return null;
+    }
+  }
+
+  List<Reel> _sourceReels(BuildContext context, {bool listen = false}) {
+    final provided = _providerReels(context, listen: listen);
+    if (provided == null) return [widget.reel];
+    return provided;
+  }
+
   @override
   void initState() {
     super.initState();
-    final initialIndex = demoProfileReels.indexWhere(
+    final sourceReels = _sourceReels(context);
+    final initialIndex = sourceReels.indexWhere(
       (reel) => reel.id == (widget.reelId ?? widget.reel.id),
     );
     if (initialIndex < 0) {
-      _stripReels = [widget.reel, ...demoProfileReels];
+      _stripReels = [widget.reel, ...sourceReels];
       _selectedIndex = 0;
     } else {
-      _stripReels = demoProfileReels;
+      _stripReels = sourceReels;
       _selectedIndex = initialIndex;
     }
     _selectedReel = widget.reel;
@@ -137,7 +158,46 @@ class _ReelInsightsScreenState extends State<ReelInsightsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final reel = _selectedReel;
+    final provided = _providerReels(context, listen: true);
+    if (provided != null) {
+      final hasSelected = provided.any((r) => r.id == _selectedReel.id);
+      if (!hasSelected) {
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.dark.copyWith(
+            statusBarColor: Colors.transparent,
+            systemNavigationBarColor: Colors.white,
+            systemNavigationBarIconBrightness: Brightness.dark,
+          ),
+          child: Scaffold(
+            backgroundColor: Colors.white,
+            body: SafeArea(
+              child: Column(
+                children: [
+                  _InsightsHeader(entryMode: widget.entryMode),
+                  const Expanded(
+                    child: Center(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 24),
+                        child: Text(
+                          'This reel is no longer available.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+      _stripReels = provided;
+      _selectedIndex = provided.indexWhere((r) => r.id == _selectedReel.id);
+    }
+    final liveReels = provided ?? [widget.reel];
+    final reel =
+        liveReels.where((r) => r.id == _selectedReel.id).firstOrNull ??
+        _selectedReel;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark.copyWith(
         statusBarColor: Colors.transparent,
@@ -310,7 +370,16 @@ class _InsightsTabPage extends StatelessWidget {
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
-        if (overview case final viewsOverTime?) ...[
+        if (reel.isDemo)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text(
+              'No analytics available',
+              style: AppTypography.profileStatLabel,
+              textAlign: TextAlign.center,
+            ),
+          )
+        else if (overview case final viewsOverTime?) ...[
           ReelInsightsSummary(reel: reel),
           const SizedBox(height: 24),
           viewsOverTime,
@@ -346,7 +415,7 @@ class _InsightsEngagement extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final metrics = reel.metrics;
+    final metrics = reel.isDemo ? const ReelMetrics() : reel.metrics;
     final style = AppTypography.reelInsightsMetric;
     final iconSize = 24.r;
 
@@ -385,10 +454,15 @@ class _InsightsEngagement extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      count == null ? '—' : formatReelViews(count),
-                      style: style,
-                      textAlign: TextAlign.center,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        count == null ? '—' : formatCompactCount(count),
+                        style: style,
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ],
                 ),
@@ -479,20 +553,15 @@ class _InsightsReelStrip extends StatelessWidget {
                               child: Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  Image.network(
-                                    reel.thumbnailUrl,
-                                    key: ValueKey(
+                                  ReelPosterImage(
+                                    thumbnailUrl: reel.thumbnailUrl,
+                                    imageKey: ValueKey(
                                       'insights-reel-image-${reel.id}',
                                     ),
                                     fit: BoxFit.cover,
-                                    alignment: Alignment.center,
-                                    frameBuilder: (context, image, frame, _) =>
-                                        frame == null
-                                        ? const ColoredBox(
-                                            color: Color(0xFFF2F3F6),
-                                          )
-                                        : image,
-                                    errorBuilder: (_, _, _) => ColoredBox(
+                                    excludeFromSemantics: false,
+                                    waitForFirstFrame: true,
+                                    placeholder: ColoredBox(
                                       color: const Color(0xFFF2F3F6),
                                       child: Center(
                                         child: Icon(
@@ -547,7 +616,7 @@ class _InsightsHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final isViewerEntry = entryMode == ReelInsightsEntryMode.viewer;
     final titleStyle = AppTypography.reelInsightsTitle.copyWith(
-      fontSize: isViewerEntry ? 18 : 22,
+      fontSize: isViewerEntry ? 18 : 19,
       color: const Color(0xFF171717),
     );
     return ColoredBox(
@@ -657,22 +726,23 @@ class _SingleReelPreview extends StatelessWidget {
             aspectRatio: 1,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8.r),
-              child: Image.network(
-                reel.thumbnailUrl,
-                key: ValueKey('reel-insights-single-preview-image-${reel.id}'),
-                fit: BoxFit.cover,
-                alignment: Alignment.center,
-                semanticLabel: 'Reel preview',
-                frameBuilder: (context, image, frame, _) => frame == null
-                    ? const ColoredBox(color: Color(0xFFF2F3F6))
-                    : image,
-                errorBuilder: (_, _, _) => const ColoredBox(
-                  color: Color(0xFFF2F3F6),
-                  child: Center(
-                    child: Icon(
-                      Icons.image_not_supported_outlined,
-                      color: Color(0xFF626262),
-                      semanticLabel: 'Reel preview unavailable',
+              child: Semantics(
+                label: 'Reel preview',
+                child: ReelPosterImage(
+                  thumbnailUrl: reel.thumbnailUrl,
+                  imageKey: ValueKey(
+                    'reel-insights-single-preview-image-${reel.id}',
+                  ),
+                  fit: BoxFit.cover,
+                  waitForFirstFrame: true,
+                  placeholder: const ColoredBox(
+                    color: Color(0xFFF2F3F6),
+                    child: Center(
+                      child: Icon(
+                        Icons.image_not_supported_outlined,
+                        color: Color(0xFF626262),
+                        semanticLabel: 'Reel preview unavailable',
+                      ),
                     ),
                   ),
                 ),
